@@ -30,7 +30,7 @@ POLICY = "; ".join([
     "img-src 'self' data: blob:",
     "worker-src blob:",
     "connect-src 'self' https://tiles.openfreemap.org https://tiles.mapterhorn.com "
-    "https://gibs.earthdata.nasa.gov",
+    "https://gibs.earthdata.nasa.gov https://tiles.maps.eox.at",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'self'",

@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@v5
       - run: docker build -t vayupath .
       # The simulator needs no network, so this test never touches a real data source.
-      - run: docker run -d --name v -p 8000:8000 -e VAYU_SOURCE=simulator vayupath
+      - run: docker run -d --name vayupath -p 8000:8000 -e VAYU_SOURCE=simulator vayupath
       - run: |
           for i in $(seq 20); do
             curl -sf http://127.0.0.1:8000/api/health | grep -q '"ok":true' && break
@@ -51,4 +51,4 @@ jobs:
           curl -sf http://127.0.0.1:8000/api/health | tee /dev/stderr | grep -q '"ok":true'
           curl -sf http://127.0.0.1:8000/ | grep -q "<title>VayuPath"
       - if: failure()
-        run: docker logs v
+        run: docker logs vayupath

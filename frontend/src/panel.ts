@@ -69,6 +69,7 @@ export class Panel {
       document.querySelector('meta[name="theme-color"]')!.setAttribute("content", isDark(night) ? "#0b1126" : "#bcd5e1");
     };
     this.lightSwitch();
+    $("side").addEventListener("click", () => view.otherSide());
     $("paths").addEventListener("click", () => void this.togglePaths());
     $("paths-own").addEventListener("click", () => void this.showPaths(false));
     $("paths-sample").addEventListener("click", () => void this.showPaths(true));
@@ -226,11 +227,19 @@ export class Panel {
   private buttons(): void {
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-view]")) {
       b.setAttribute("aria-pressed", String(b.dataset.view === this.view.view));
-      if (b.dataset.view === "follow" || b.dataset.view === "cockpit") {
+      if (["follow", "window", "cockpit"].includes(b.dataset.view!)) {
         b.disabled = !this.picked;
         b.title = this.picked ? "" : "Select an aircraft first";
       }
     }
+    const { view, riding, seated } = this.view;
+    document.body.classList.toggle("riding", riding);
+    document.body.classList.toggle("seated", !!seated);
+    document.body.classList.toggle("in-cockpit", view === "cockpit");
+    $("seat").hidden = !riding;
+    $("side").hidden = view !== "window";
+    const zoom = matchMedia("(pointer: coarse)").matches ? "pinch" : "scroll";
+    put($("seat-help"), view === "follow" ? `Drag to circle, ${zoom} to zoom` : view === "window" ? `Drag to look, ${zoom} to lean in` : "Drag to look around");
   }
 
   private tick(): void {

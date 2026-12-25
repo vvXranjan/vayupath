@@ -39,6 +39,28 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd5e1; }
 [hidden] { display: none !important; }
 #map { position: absolute; inset: 0; }
 p, h1, ul, dl, dd { margin: 0; }
+/* The seat view: a clear sheet over the map, under the panels */
+#inside { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#inside:active { cursor: grabbing; }
+body.riding #map .maplibregl-canvas { touch-action: none; }
+body > .maplibregl-control-container { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: visible; }
+body.seated { background: #1a1e27; }
+#seat { display: flex; align-items: stretch; background: var(--paper); border: 1.5px solid var(--rule); font-size: 13px; }
+#seat p { padding: 0 12px; min-height: 36px; display: flex; align-items: center; color: var(--soft); }
+#seat button { min-height: 36px; border-left: 1px solid var(--rule); }
+body:not(.photo) #credit-photo { display: none; }
+body.riding :is(#key, .wide) { display: none; }
+/* From a seat the view comes first. The panels keep what matters: who it is, and how sure we are. */
+body.seated :is(#find, #ring, #odd, #tour-start, #region) { display: none; }
+body.seated #strip dd.small { display: none; }
+body.seated #strip { grid-template-columns: auto repeat(5, auto) 1fr 44px; width: max-content; max-width: calc(100vw - 32px); }
+body.seated #strip > div { padding: 6px 14px; }
+body.seated #strip dt { white-space: nowrap; }
+body.seated #strip .call dd:first-of-type { font-size: 19px; }
+body.seated #strip button { grid-column: 8; }
+/* The cockpit screens already show these. */
+body.in-cockpit #strip :is(.alt, .fast, .way, .climb, .heard) { display: none; }
+body.in-cockpit #strip .sure { grid-column: 2 / 8; grid-row: 1; border: 0; border-left: 1px solid var(--rule) !important; align-self: center; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--magenta); outline-offset: 2px; }
 
@@ -183,6 +205,19 @@ body.night .maplibregl-ctrl-attrib-button { filter: invert(1); }
   #tools nav + nav { border-top: 0; }
   #tools button { flex: 1 1 0; padding: 0 2px; font-size: 12.5px; min-width: 0; }
   #ring { padding: 6px 0; font-size: 12px; }
+  /* One more row of buttons while riding along */
+  body.riding #strip { bottom: calc(204px + env(safe-area-inset-bottom)); }
+  body.riding.replay #strip { bottom: calc(264px + env(safe-area-inset-bottom)); }
+  body.riding #tape { bottom: calc(204px + env(safe-area-inset-bottom)); }
+  body.seated #strip { width: calc(100vw - 16px); max-width: none; grid-template-columns: repeat(3, 1fr); }
+  body.seated #strip > div { padding: 4px 8px; }
+  body.seated #strip .call { grid-column: 1 / 2; }
+  body.seated #strip :is(.climb, .heard, .way) { display: none; }
+  body.seated #strip .fast { border-top: 0; border-left: 1px solid var(--rule); }
+  body.seated #strip .sure, body.in-cockpit #strip .sure { grid-column: 1 / -1; grid-row: auto; padding-right: 48px; border-left: 0 !important; }
+  /* More room to look out */
+  body.riding :is(#find, #ring, #odd, #tour-start, #age) { display: none; }
+  #seat { justify-content: center; border-bottom: 0; order: -1; }
   #legend, #check, #list, #paths-box { top: auto; bottom: calc(166px + env(safe-area-inset-bottom)); right: 8px; left: 8px; width: auto; }
   #strip { bottom: calc(166px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); grid-template-columns: repeat(3, 1fr); border-left-width: 8px; }
   #strip > div { padding: 5px 8px; }

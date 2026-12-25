@@ -43,6 +43,12 @@ What we did and when. Times are IST. Newest day last.
 | 10:24 | Installed on the Mac | |
 | 10:29 | Speed test on the Mac (M2, real map, small window) | 60 frames a second with 500 aircraft, and with 1,500. Slowest frame 20 ms with 500 |
 | 10:29 | Fixed: on small screens the details panel hid the followed aircraft | Now 208 tests |
+| 12:34 | First push to GitHub | Server, page and browser tests passed on GitHub. The container built, but its test step failed: Docker names need two letters |
+| 13:27 | Five aircraft shapes, a cabin and a cockpit, made in Blender from code (`art/`) | Seven files, about 2 MB, downloaded only when needed |
+| 13:27 | New Window view, a real cockpit with working screens, a Follow camera that circles, smooth moves between them | Uses the bank angle most aircraft report |
+| 13:27 | Satellite ground for close views: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0 | Later years are non-commercial only |
+| 13:27 | Speed on the Mac: about 10 ms a frame in Follow, Window and Cockpit, without satellite pictures | A 60 Hz screen allows 16.7 ms. Slow devices get less detail automatically |
+| 13:27 | Fixed: aircraft drawn one frame behind the camera, and a Cessna 172 drawn as a jumbo jet | |
 
 ## Next
 
@@ -63,4 +69,7 @@ What we did and when. Times are IST. Newest day last.
 - [x] New look: night mode, flight paths, tour
 - [x] See the new look on the Mac with real map tiles
 - [ ] Save the flight-path picture for the README and LinkedIn
-- [ ] Push to GitHub, which also builds the container for the first time
+- [x] Push to GitHub
+- [ ] See all four GitHub checks green after the next push
+- [ ] See the satellite ground on the Mac, after a restart
+- [ ] Push the new views

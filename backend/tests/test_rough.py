@@ -13,7 +13,7 @@ from vayupath.accuracy import Accuracy
 from vayupath.clock import ClockFixer
 from vayupath.forecast import Forecaster
 from vayupath.model import Model
-from vayupath.models import Batch
+from vayupath.models import Batch, Fix
 from vayupath.observe import observe
 from vayupath.recorder import Recorder, read_file, read_log
 from vayupath.routes import Routes
@@ -180,3 +180,22 @@ def test_memory_stays_flat_over_a_simulated_week(tmp_path):
         svc.handle(batch)
     assert len(a._past) <= 100 and len(svc.tracker.tracks) <= 100
     assert len(clock._last) <= 3000 and len(model._past) <= 3050
+
+
+@pytest.mark.parametrize(
+    ("extra", "want"),
+    [
+        ({"roll": 24.6, "turn": 0.0}, 24.6),  # The aircraft's own report wins
+        ({"turn": 3.0, "speed": 100.0}, 28.1),  # A normal airliner turn near an airport
+        ({"turn": -3.0, "speed": 100.0}, -28.1),
+        ({"turn": 60.0, "speed": 300.0}, 45.0),  # Nonsense is capped
+        ({"turn": 1.0}, None),
+        ({}, None),
+        ({"roll": 3.0, "ground": True}, None),
+    ],
+)
+def test_bank_angle(extra: dict, want: float | None) -> None:
+    from vayupath.service import bank_angle
+
+    got = bank_angle(Fix(hex="abcdef", t=1, seen=1, lat=20, lon=78, **extra))
+    assert got == (want if want is None else pytest.approx(want, abs=0.1))

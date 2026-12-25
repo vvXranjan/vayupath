@@ -87,26 +87,44 @@ export function heightColour(p: Palette, alt: number | undefined): RGB {
   return k < 0.5 ? mix(p.low, p.mid, k * 2) : mix(p.mid, p.high, k * 2 - 1);
 }
 
-/** Paint the map for this much darkness. */
-export function paintMap(map: maplibregl.Map, night: number): void {
-  const set = (layer: string, property: string, value: string) => {
+/** Chart layers that the satellite picture already shows. */
+const COVERED: [layer: string, property: string, normal: number][] = [
+  ["wood", "fill-opacity", 0.6], ["ice", "fill-opacity", 1], ["water", "fill-opacity", 1],
+  ["river", "line-opacity", 1], ["road", "line-opacity", 1], ["runway", "line-opacity", 0.65],
+];
+
+/** Paint the map for this much darkness, as a chart or over satellite pictures. */
+export function paintMap(map: maplibregl.Map, night: number, photo = false): void {
+  const set = (layer: string, property: string, value: unknown) => {
     if (map.getLayer(layer)) map.setPaintProperty(layer, property as never, value as never);
   };
   for (const [layer, property, day, dusk, dark] of GROUND) set(layer, property, css(through(day, dusk, dark, night)));
-  for (const [layer, property, day, dark] of MARKS) set(layer, property, isDark(night) ? dark : day);
+  // Until the pictures arrive, or if they never do, plain dark land keeps the names readable.
+  if (photo) set("land", "background-color", css(mix(rgb("#46543f"), rgb("#141a30"), night)));
+  for (const [layer, property, day, dark] of MARKS) set(layer, property, photo || isDark(night) ? dark : day);
+  for (const [layer, property, normal] of COVERED) set(layer, property, photo ? 0 : normal);
+  set("shade", "hillshade-exaggeration", photo ? 0.18 : 0.45);
+  map.setLayoutProperty("photo", "visibility", photo ? "visible" : "none");
+  if (photo) {
+    set("photo", "raster-brightness-max", 1 - 0.8 * night);
+    set("photo", "raster-saturation", 0.12 - 0.5 * night);
+    set("photo", "raster-contrast", 0.08);
+  }
   // City lights are only downloaded once it is dark enough to see them.
   const on = night > 0.25;
   map.setLayoutProperty("lights", "visibility", on ? "visible" : "none");
   if (on) {
     const strength = ((night - 0.25) / 0.75) * 0.95;
-    map.setPaintProperty("lights", "raster-opacity", [
-      "interpolate", ["linear"], ["zoom"], 7, strength, 11, strength * 0.3,
+    set("lights", "raster-opacity", [
+      "interpolate", ["linear"], ["zoom"], 7, strength, 11, strength * (photo ? 0.75 : 0.3),
     ]);
   }
-  const sky = css(through("#8fb6cf", "#4d5290", "#070b1c", night));
-  const haze = css(through("#dbe8ec", "#e8a58c", "#1d2750", night));
+  const sky = css(through(photo ? "#3f7fbe" : "#8fb6cf", "#4d5290", "#070b1c", night));
+  const haze = css(through(photo ? "#cfe0ea" : "#dbe8ec", "#e8a58c", "#1d2750", night));
+  // The map leaves a hairline gap between land and sky. This shows through it.
+  map.getContainer().style.background = haze;
   map.setSky({
     "sky-color": sky, "horizon-color": haze, "fog-color": haze,
-    "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": 0.8,
+    "sky-horizon-blend": photo ? 0.75 : 0.6, "horizon-fog-blend": 0.6, "fog-ground-blend": photo ? 0.55 : 0.8,
   });
 }

@@ -22,6 +22,9 @@ CITIES = (
     (15.38, 73.83),
 )
 
+# One or more of every shape the map can draw.
+TYPES = ("A20N", "B38M", "AT76", "A21N", "B77W", "A320", "C56X", "A359", "EC45", None)
+
 
 def bearing(a: tuple[float, float], b: tuple[float, float]) -> float:
     p1, p2, dl = radians(a[0]), radians(b[0]), radians(b[1] - a[1])
@@ -100,12 +103,13 @@ class Simulator:
                         lat=p["lat"],
                         lon=p["lon"],
                         callsign=f"SIM{p['n']:03d}",
-                        type="A20N",
+                        type=TYPES[p["n"] % len(TYPES)],
                         alt=p["alt"],
                         alt_src="geo",
                         speed=p["speed"],
                         track=p["track"],
                         vrate=p["vrate"],
+                        turn=p["turn"],
                         nic=8,
                     )
                 )

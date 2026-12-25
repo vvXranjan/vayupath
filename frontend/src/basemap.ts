@@ -30,6 +30,15 @@ export const style = {
       maxzoom: 8,
       attribution: '<a href="https://www.earthdata.nasa.gov/data/projects/black-marble">Night lights: NASA</a>',
     },
+    // The 2016 set, because later ones are for non-commercial use only.
+    photo: {
+      type: "raster",
+      tiles: ["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg"],
+      tileSize: 256,
+      maxzoom: 14,
+      attribution:
+        '<a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (Contains modified Copernicus Sentinel data 2016 &amp; 2017)',
+    },
   },
   sky: {
     "sky-color": "#8fb6cf",
@@ -49,6 +58,11 @@ export const style = {
     {
       id: "ice", type: "fill", source: "omt", "source-layer": "landcover",
       filter: ["==", ["get", "class"], "ice"], paint: { "fill-color": "#fbfdfd" },
+    },
+    // Shown by theme.ts while we follow or sit in an aircraft
+    {
+      id: "photo", type: "raster", source: "photo", layout: { visibility: "none" },
+      paint: { "raster-fade-duration": 400 },
     },
     // Shown after dark by theme.ts
     {

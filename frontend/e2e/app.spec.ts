@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-const OUTSIDE = /openfreemap|mapterhorn|earthdata/;
+const OUTSIDE = /openfreemap|mapterhorn|earthdata|eox/;
 
 /** Opens the page with every outside map host blocked, and collects anything that went wrong. */
 async function open(page: Page, path = "/?debug&notour"): Promise<string[]> {
@@ -49,7 +49,7 @@ test("all cameras work, and losing the aircraft gives the map back", async ({ pa
   await expect(page.getByRole("button", { name: "Follow" })).toBeDisabled();
   const hex = (await state(page, `${first}.hex`)) as string;
   await state(page, `panel.select("${hex}")`);
-  for (const name of ["Follow", "Cockpit", "Above", "Follow", "3D", "Cockpit"]) {
+  for (const name of ["Follow", "Window", "Cockpit", "Above", "Window", "Follow", "3D", "Cockpit"]) {
     await page.getByRole("button", { name, exact: true }).click();
     await page.waitForTimeout(600);
     const zoom = await state(page, "view.map.getZoom()");
@@ -58,6 +58,8 @@ test("all cameras work, and losing the aircraft gives the map back", async ({ pa
   await state(page, `feed.aircraft.delete("${hex}")`);
   await expect(page.locator("#strip .sure")).toContainText("Signal lost");
   expect(await state(page, "[view.riding, view.map.dragPan.isEnabled(), view.map.scrollZoom.isEnabled()]")).toEqual([false, true, true]);
+  await expect(page.locator("#inside")).toBeHidden();
+  expect(await state(page, "[view.map.getMaxPitch(), Math.round(view.map.getVerticalFieldOfView()), view.photo, view.map.getContainer().style.transform]")).toEqual([85, 37, false, ""]);
   expect(problems).toEqual([]);
 });
 
@@ -236,7 +238,7 @@ test("phone: nothing overflows and the buttons are big enough to tap", async ({ 
       expect(box.y).toBeGreaterThanOrEqual(0);
     }
   }
-  for (const b of await page.locator("#tools button").all()) {
+  for (const b of await page.locator("#tools button:visible").all()) {
     expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     expect(await b.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
   }
@@ -263,6 +265,130 @@ test("small screen: the followed aircraft is not hidden behind the panels", asyn
   await page.close();
 });
 
+/** Picks one simulated aircraft of this type that is in flight. */
+const pick = (type: string | undefined) => `(() => { const m = [...feed.aircraft.values()].find((m) => !m.report.ground && m.report.type === ${JSON.stringify(type)});
+  panel.select(m.report.hex); return m.report.hex; })()`;
+
+test("window seat: the cabin appears, dragging looks around, and the other side works", async ({ page }) => {
+  const problems = await open(page);
+  await expect(page.locator("#status")).toContainText("aircraft");
+  await expect(page.getByRole("button", { name: "Window" })).toBeDisabled();
+  await state(page, pick("A20N"));
+  await page.getByRole("button", { name: "Window" }).click();
+  await expect(page.locator("#inside")).toBeVisible({ timeout: 40_000 });
+  await expect.poll(() => state(page, "view.inside.complete && !view.trip"), { timeout: 40_000 }).toBe(true);
+  const [yaw, tip] = (await state(page, "[view.inside.yaw, view.inside.tip]")) as [number, number];
+  await page.mouse.move(500, 420);
+  await page.mouse.down();
+  await page.mouse.move(420, 460, { steps: 4 });
+  await page.mouse.up();
+  const [yaw2, tip2] = (await state(page, "[view.inside.yaw, view.inside.tip]")) as [number, number];
+  expect(yaw2).toBeGreaterThan(yaw);
+  expect(tip2).toBeGreaterThan(tip);
+  await page.getByRole("button", { name: "Other side" }).click();
+  expect(await state(page, "view.inside.yaw")).toBeCloseTo(-yaw2, 5);
+  // However hard you drag, you cannot look through the wall behind you.
+  await state(page, "(() => { for (let i = 0; i < 200; i++) view.inside.look(50, 50); })()");
+  expect(await state(page, "[view.inside.yaw, view.inside.tip]")).toEqual([-18, 35]);
+  await page.mouse.move(500, 420);
+  await page.mouse.wheel(0, -5000);
+  await expect.poll(() => state(page, "view.inside.gap")).toBeLessThan(0.5);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#inside")).toBeHidden();
+  expect(await state(page, "[view.riding, view.map.dragPan.isEnabled()]")).toEqual([false, true]);
+  expect(problems).toEqual([]);
+});
+
+test("cockpit: the map stays larger than the screen when we bank, and the credits stay put", async ({ page }) => {
+  const problems = await open(page);
+  await expect(page.locator("#status")).toContainText("aircraft");
+  const hex = await state(page, pick("A359"));
+  await page.getByRole("button", { name: "Cockpit" }).click();
+  await expect.poll(() => state(page, "view.inside.complete && !view.trip"), { timeout: 40_000 }).toBe(true);
+  for (const bank of [0, 25, -58]) {
+    await state(page, `(() => { const r = feed.aircraft.get("${hex}").report; r.bank = ${bank}; r.t = feed.now(); view.camBank = ${bank}; })()`);
+    await page.waitForTimeout(900);
+    const spare = await state(page, `(() => {
+      const m = new DOMMatrix(getComputedStyle(view.map.getContainer()).transform), back = m.inverse();
+      const [w, h] = [view.map.getContainer().offsetWidth / 2, view.map.getContainer().offsetHeight / 2];
+      return Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].flatMap(([x, y]) => {
+        const p = back.transformPoint(new DOMPoint((x * innerWidth) / 2, (y * innerHeight) / 2));
+        return [w - Math.abs(p.x), h - Math.abs(p.y)];
+      })); })()`);
+    expect(spare).toBeGreaterThan(-2);
+  }
+  const box = (await page.locator(".maplibregl-ctrl-attrib-button").boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(1000);
+  expect(box.y + box.height).toBeLessThanOrEqual(640);
+  await expect(page.locator("#credit-photo")).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test("every shape can be ridden, and an unknown type too", async ({ page }) => {
+  test.setTimeout(180_000);
+  const problems = await open(page);
+  await expect(page.locator("#status")).toContainText("aircraft");
+  for (const type of ["AT76", "B77W", "C56X", "EC45", undefined]) {
+    await state(page, `(view.setView("tilt"), ${pick(type)})`);
+    for (const view of ["follow", "window"]) {
+      await state(page, `view.setView("${view}")`);
+      await expect.poll(() => state(page, `!view.trip && ${view === "window" ? "view.inside.complete" : "view.shapes.size > 0"}`), { timeout: 40_000 }).toBe(true);
+    }
+    expect(await state(page, "Object.values(view.map.getCenter()).every(Number.isFinite)")).toBe(true);
+  }
+  expect(problems).toEqual([]);
+});
+
+test("follow: the camera circles, zooms, and keeps the aircraft in the middle", async ({ page }) => {
+  await open(page);
+  await expect(page.locator("#status")).toContainText("aircraft");
+  await state(page, pick("A20N"));
+  await page.getByRole("button", { name: "Follow" }).click();
+  await expect.poll(() => state(page, "!view.trip"), { timeout: 40_000 }).toBe(true);
+  // Freeze the clock, so a slow test machine cannot move the aircraft between two looks.
+  await state(page, "(() => { const t = feed.now(); feed.now = () => t; })()");
+  await page.keyboard.press("ArrowRight");
+  await page.mouse.move(600, 380);
+  await page.mouse.wheel(0, 300);
+  await page.waitForTimeout(1500);
+  const [x, y] = (await state(page, `(() => { const p = feed.aircraft.get(view.picked).place(feed.now());
+    return view.overlay._deck.getViewports()[0].project([p.lon, p.lat, p.alt]); })()`)) as number[];
+  expect(Math.abs(x - 500)).toBeLessThan(6);
+  expect(Math.abs(y - 320)).toBeLessThan(6);
+  expect(await state(page, "view.chase.side")).toBeLessThan(28);
+});
+
+test("a model that will not download leaves a working view", async ({ page }) => {
+  const problems = await open(page);
+  await page.route("**/*.glb", (r) => r.fulfill({ status: 404, body: "gone" }));
+  await expect(page.locator("#status")).toContainText("aircraft");
+  await state(page, pick("A20N"));
+  for (const name of ["Follow", "Window", "Cockpit"]) {
+    await page.getByRole("button", { name }).click();
+    await page.waitForTimeout(3500);
+  }
+  await expect(page.locator("#inside")).toBeHidden();
+  await page.unroute("**/*.glb");
+  await expect(page.locator("#inside")).toBeVisible({ timeout: 40_000 });
+  expect(problems).toEqual([]);
+});
+
+test("phone: the seat row and the details panel do not overlap", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  await open(page, "http://127.0.0.1:8099/?debug&notour");
+  await expect(page.locator("#status")).toContainText("aircraft");
+  await state(page, pick("A20N"));
+  for (const view of ["follow", "window", "cockpit"]) {
+    await page.locator(`[data-view=${view}]`).tap();
+    await page.waitForTimeout(500);
+    const strip = (await page.locator("#strip").boundingBox())!;
+    const seat = (await page.locator("#seat").boundingBox())!;
+    expect(strip.y + strip.height).toBeLessThanOrEqual(seat.y + 1);
+    expect(strip.x + strip.width).toBeLessThanOrEqual(360);
+  }
+  await page.close();
+});
+
 for (const mode of ["day", "night"]) {
   test(`accessibility check, ${mode}`, async ({ page }) => {
     await page.addInitScript(`try { localStorage.setItem("vayupath-light", "${mode}") } catch {}`);
@@ -281,6 +407,10 @@ for (const mode of ["day", "night"]) {
     await check();
     await state(page, `panel.select(${first}.hex)`);
     await check();
+    for (const view of ["follow", "window", "cockpit"]) {
+      await state(page, `view.setView("${view}")`);
+      await check();
+    }
   });
 }
 

@@ -25,3 +25,12 @@ export function darkness(height: number): number {
   const x = Math.min(1, Math.max(0, (3 - height) / 13));
   return x * x * (3 - 2 * x);
 }
+
+/** Which way the sun is: east, north and up parts of an arrow of length 1. */
+export function sunArrow(lat: number, lon: number, unix: number): [number, number, number] {
+  // The sun is overhead somewhere. Its height at three points of the sky gives the arrow.
+  const up = Math.sin(sunHeight(lat, lon, unix) * RAD);
+  const north = Math.sin(sunHeight(lat + 90, lon, unix) * RAD);
+  const east = Math.sin(sunHeight(0, lon + 90, unix) * RAD);
+  return [east, north, up];
+}

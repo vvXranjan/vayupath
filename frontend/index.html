@@ -32,6 +32,7 @@
         <button data-view="tilt" aria-pressed="true">3D</button>
         <button data-view="top" aria-pressed="false">Above</button>
         <button data-view="follow" aria-pressed="false" disabled>Follow</button>
+        <button data-view="window" aria-pressed="false" disabled>Window</button>
         <button data-view="cockpit" aria-pressed="false" disabled>Cockpit</button>
       </nav>
       <nav id="layers" aria-label="Map layers">
@@ -40,6 +41,10 @@
         <button id="coverage" aria-pressed="false">Data gaps</button>
         <button id="light">Light: auto</button>
       </nav>
+      <section id="seat" aria-label="Looking around" hidden>
+        <p id="seat-help"></p>
+        <button id="side" type="button" hidden>Other side</button>
+      </section>
     </div>
 
     <aside id="paths-box" aria-label="Flight paths" hidden>
@@ -96,6 +101,7 @@
       <p><span id="scale"></span> <span class="wide">Aircraft drawn larger than life.</span></p>
       <p id="key" aria-label="Colour shows height, from ground level to 12 kilometres">Ground <i></i> 12 km</p>
       <p>Not for navigation. <a id="credit" target="_blank" rel="noopener"></a></p>
+      <p id="credit-photo">Ground: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX</p>
     </footer>
     <noscript>This map needs JavaScript.</noscript>
     <script type="module" src="/src/main.ts"></script>

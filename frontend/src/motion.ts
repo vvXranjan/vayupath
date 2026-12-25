@@ -30,6 +30,8 @@ export interface Report {
   speed?: number;
   track?: number;
   vrate?: number;
+  /** Tilt in degrees. Right wing down is positive. */
+  bank?: number;
   nic?: number;
   situation: Situation;
   /**

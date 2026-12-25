@@ -55,6 +55,10 @@ adsb.lol -> poller (one process) -> tracker -> live stream (SSE) -> browser
 - **The ring is checked.** Before learning from a new position, the server asks if the ring it was showing would have contained it. The result is on screen as the ring check. The goal is 90%.
 - **Wrong clocks are fixed.** Some adsb.lol replies carry positions 6 to 12 seconds older than they claim. When every aircraft in a reply is late by the same amount, the server corrects that reply. The log keeps the original.
 - **The light follows the real sun.** Day, dusk and night come from the sun's position over the middle of the view. After dark, city lights from NASA appear. You can fix it to day or night.
+- **Three ways to ride along.** Follow circles the aircraft. Window is a passenger seat over the wing, on either side. Cockpit has working screens for speed, height, heading and nearby aircraft. Drag, scroll, pinch or use the arrow keys. MapLibre cannot draw anything closer than a few metres, so the cabin, wing and cockpit are drawn on a clear sheet over the map (`frontend/src/inside.ts`).
+- **The tilt is real.** Most aircraft report their bank angle. If one does not, it is worked out from its turn rate. A bank fades to level when the report is over 30 seconds old.
+- **Aircraft shapes.** Five general shapes, made in Blender from code in `art/`: small jet, large jet, propeller aircraft, private jet and helicopter. The type code picks one. An unknown type is drawn as a small jet. They are not exact copies, and carry no airline's paint. `python art/build.py` makes them again.
+- **Satellite ground.** Shown only while riding along. The pictures are from 2016 and about 10 metres sharp, so airports look soft up close.
 - **A day of flight paths.** Draws the last 24 hours of your own log, or a full sample day (22 December 2026) from the adsb.lol archive. `ml/make_routes.py` makes the sample.
 - **Tour.** Plays once on a first visit. Any click, scroll or Esc stops it. People who ask for less motion are not shown it automatically. Add `?notour` to the address to skip it.
 - **Worth a look.** Plain rules point out circling, very fast descents and emergency codes. They are observations, not incidents.
@@ -69,6 +73,7 @@ adsb.lol -> poller (one process) -> tracker -> live stream (SSE) -> browser
 - The airport list is guessed from height, climb and direction. There are no flight plans.
 - Replay needs the flight log. A free host that wipes its disk on restart will lose it.
 - Errors are measured only for aircraft that were heard again. Aircraft that vanish are not counted, so the true error is probably somewhat higher.
+- Weather is not shown. The sky outside the window is always clear.
 - Height comes from GPS when available, otherwise from air pressure. The panel says which.
 - At country zoom, heights are stretched so they can be seen. The screen always says by how much.
 
@@ -101,5 +106,6 @@ Tests make no network calls. The browser tests block every outside map host and 
 - Aircraft data: [adsb.lol](https://www.adsb.lol), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Recordings made with this app carry the same licence.
 - Map: [OpenFreeMap](https://openfreemap.org), © OpenMapTiles, data from [OpenStreetMap](https://www.openstreetmap.org/copyright)
 - Night lights: [NASA Black Marble](https://www.earthdata.nasa.gov/data/projects/black-marble), served by NASA GIBS
+- Satellite ground: [Sentinel-2 cloudless](https://s2maps.eu) by [EOX IT Services GmbH](https://eox.at) (contains modified Copernicus Sentinel data 2016 & 2017), CC BY 4.0
 - Terrain: [Mapterhorn](https://mapterhorn.com/attribution)
 - Typeface: B612, SIL Open Font License

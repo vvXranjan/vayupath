@@ -6,6 +6,7 @@ import json
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
+from math import atan, degrees, radians
 
 from vayupath.accuracy import Accuracy, situation
 from vayupath.clock import ClockFixer
@@ -13,7 +14,7 @@ from vayupath.config import Settings
 from vayupath.coverage import Coverage
 from vayupath.forecast import Forecaster
 from vayupath.model import Model
-from vayupath.models import Batch
+from vayupath.models import Batch, Fix
 from vayupath.recorder import Recorder, read_log
 from vayupath.sources.base import Source, SourceError
 from vayupath.sources.circles import AdsbFi, AdsbLol
@@ -52,9 +53,23 @@ def make_forecaster(s: Settings) -> Forecaster | None:
     return Forecaster(Model(s.model_file))
 
 
+def bank_angle(fix: Fix) -> float | None:
+    """Tilt in degrees, right wing down is positive. Reported, or worked out from the turn."""
+    if fix.ground:
+        return None
+    if fix.roll is not None:
+        return fix.roll
+    if fix.turn is None or fix.speed is None:
+        return None
+    # A level, balanced turn: tan(bank) = speed x turn rate / gravity.
+    return max(-45.0, min(45.0, degrees(atan(fix.speed * radians(fix.turn) / 9.81))))
+
+
 def to_row(track: Track) -> dict:
     row = track.fix.model_dump(exclude_none=True, exclude={"roll", "turn", "squawk", "nac_p"})
     row["situation"] = situation(track.fix)
+    if (bank := bank_angle(track.fix)) is not None:
+        row["bank"] = round(bank, 1)
     if track.path:
         row["path"] = track.path
     if track.notes:
