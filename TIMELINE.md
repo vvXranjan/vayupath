@@ -49,6 +49,44 @@ What we did and when. Times are IST. Newest day last.
 | 13:27 | Satellite ground for close views: Sentinel-2 cloudless 2016 by EOX, CC BY 4.0 | Later years are non-commercial only |
 | 13:27 | Speed on the Mac: about 10 ms a frame in Follow, Window and Cockpit, without satellite pictures | A 60 Hz screen allows 16.7 ms. Slow devices get less detail automatically |
 | 13:27 | Fixed: aircraft drawn one frame behind the camera, and a Cessna 172 drawn as a jumbo jet | |
+| 14:55 | Pushed the new views | Server, page and container checks passed on GitHub. Browser check still running when last seen |
+| 16:05 | Saw the satellite ground on the Mac and tuned it: sharper in Follow, brighter, no bare patches seen | 8 ms a frame in Follow and Window, 10.5 ms in Cockpit. All 27 browser tests pass |
+| 16:43 | Complete cabin and cockpit, made again in Blender | Seats, bins, aisle, far wall, second pilot's seat, overhead switches. No more holes |
+| 16:43 | Satellite pictures from 2024, with a NASA picture underneath | No clouds over Lucknow, no empty patches while loading. Non-commercial licence |
+| 16:43 | Sharper ground: smaller pieces, more of them kept | 8 to 12 ms a frame on the Mac |
+| 16:43 | Airports from above: runways, taxiways, gates and 3D terminals. New Airports and Satellite buttons | From OpenStreetMap |
+| 16:43 | Ready for sharp Esri pictures with a free key | Tested with a false key only: it falls back by itself |
+| 16:43 | Tried and undone: no hills when high up | It lost the followed aircraft and the haze |
+| 17:35 | Fixed: streaks across the view from aircraft on the ground | The map hid everything nearer than about 190 m. Airports are now flat ground up close |
+| 17:35 | Aircraft on the ground stand on wheels. Runways have stripes, numbers and aiming blocks | Taxiing aircraft stop after 8 s without news, so they do not drift over grass |
+| 17:35 | Ground is fetched when an aircraft is picked, and hills need fewer pieces | Window view fully loaded in 3.6 to 4.3 s in 4 tries, was 7.3 s in 1 try. Seat ready in about 2.5 s, as before |
+| 17:35 | All tests pass | 264: 160 server, 74 page, 30 browser |
+| 18:38 | Share links | Opens the same aircraft, view and place. Says so when the flight has ended |
+| 18:38 | Landing camera: outside, cockpit, window, then beside the runway | Seen on live arrivals at Delhi. Found and fixed: the picture vanished when the camera looked up |
+| 18:38 | Airport board with likely arrivals and departures | On 25 December, not used to set its times: right airport 96% of the time within 10 minutes of landing, 85% overall |
+| 18:38 | Ask the map | Rules read simple wording. A language model can read the rest, once there is a key. Not scored yet |
+| 18:38 | Weather: Meteosat clouds each hour, RainViewer rain every 10 minutes | Tested with invented pictures. Not yet seen on the Mac, needs a restart |
+| 18:38 | Engine and cabin sound, off by default | Made in the browser, no recordings |
+| 18:38 | Fixed: all aircraft were drawn 20 to 105 m too low | GPS height is not height above the sea. Corrected with the EGM96 model |
+| 19:29 | Weather seen working on the Mac | Meteosat clouds, and rain from RainViewer |
+| 19:29 | Aircraft drawn as bright shapes of five kinds, with names on hover | Before, they were thin dark arrows |
+| 19:29 | Probable routes with progress and time left | From a public-domain list. On 25 December: right destination 85% from the list alone, 96% after our own check |
+| 19:29 | Right now panel, filters, bookmarks and the real edge of the night | Bookmarks stay in the browser |
+| 20:42 | Night from the cockpit: runway, approach and glide path lamps, street lamps, lit windows, lamps of other aircraft | Seen on live arrivals at Delhi and Bengaluru. The grey fog on the ground is gone |
+| 20:42 | Flight details moved to the left in the seats | They no longer cover the instruments |
+| 20:42 | 22 control towers, and a view from the tower | Places from OpenStreetMap. Only Delhi and Bengaluru have a published height. Mumbai, Chennai and Kolkata are not on the open map |
+| 20:42 | Counted how many flights we show | About 6 in 10 in India. Delhi, Mumbai, Bengaluru and Chennai look complete. 33 of 58 airports have no receiver near enough. It is on the page |
+| 20:42 | Airport board covers 58 airports, was 30 | Right airport 95% within 10 minutes of landing, 84% overall. Slightly worse than with 30 |
+| 20:42 | Fixed: a lost aircraft sank into the town. Ground kept its night colours when the light changed | Descents are now guessed for 45 s at most |
+| 20:42 | All tests pass | 416: 204 server, 150 page, 62 browser |
+| 21:41 | Fixed: zoom broke up and lost sharpness | NASA forbids browsers to keep its pictures, so each zoom loaded them again, up to 3 s each. Our server now keeps them. Needs a restart |
+| 21:41 | Indian time on the page, with morning, afternoon, evening and night by themselves | From the real sun over the middle of the map |
+| 21:41 | New sky, sun, moon, 58 stars, clouds and town lights from the seats | Clouds stand where Meteosat saw them. Lamps are placed by NASA's night picture. Seen on live flights on the Mac |
+| 21:41 | Cockpit from the middle seat, with a lit overhead panel and autopilot window | Buttons fade after 5 s. Taxiway lamps in green and blue |
+| 21:41 | Near me: which aircraft can be seen from here, and where to look | The place stays in the browser |
+| 21:41 | Fixed: a plane 5 km from landing showed 10 minutes left | Time left with under 120 km to go: half within 4 minutes, 9 in 10 within 10 |
+| 21:41 | README: what is measured, what is guessed and what is invented | With samples, dates and limits. No promise of 100% |
+| 21:41 | All tests pass | 444: 214 server, 163 page, 67 browser |
 
 ## Next
 
@@ -71,5 +109,11 @@ What we did and when. Times are IST. Newest day last.
 - [ ] Save the flight-path picture for the README and LinkedIn
 - [x] Push to GitHub
 - [ ] See all four GitHub checks green after the next push
-- [ ] See the satellite ground on the Mac, after a restart
-- [ ] Push the new views
+- [x] See the satellite ground on the Mac, after a restart
+- [x] Push the new views
+- [ ] Push the cabin, airports, ground, features, towers and night update
+- [ ] Make a free ArcGIS key and check the sharp pictures
+- [x] See the weather on the Mac
+- [x] See real routes on the Mac
+- [ ] Restart, then check that zooming is smooth
+- [ ] Make a free language model key and run `./run.sh ask-check`

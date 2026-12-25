@@ -272,4 +272,37 @@ def heli():
     return kit
 
 
+def wheels(kit, stand, r, main, nose_y, top, tandem=0.0, nose_top=None):
+    """Legs and tyres. stand is how far below the middle of the body the ground is."""
+    def tyre(x, y, rad, w):
+        prof = [(-w, rad * 0.62), (-w, rad * 0.9), (-w * 0.6, rad), (w * 0.6, rad), (w, rad * 0.9), (w, rad * 0.62)]
+        kit.add("gear", *spun(prof, (x, y, rad - stand), "x", 24), "#1d2026", solid=True)
+        for s in (-1, 1):
+            kit.add("gear", *spun([(s * w * 0.8, rad * 0.62), (s * w * 0.55, 0.01)], (x, y, rad - stand), "x", 16), "#c9ced6")
+
+    def leg(x, y, rad, up, w):
+        low = rad - stand
+        kit.add("gear", *spun([(low, w), (low + (up - low) * 0.45, w), (low + (up - low) * 0.46, w * 1.5), (up, w * 1.5)], (x, y, 0), "z", 14), "#d5d9df")
+
+    x, y = main
+    for s in (-1, 1):
+        for dy in ((-tandem, tandem) if tandem else (0,)):
+            for dx in (-1, 1):
+                tyre(s * x + dx * r * 0.5, y + dy, r, r * 0.3)
+        if tandem:
+            kit.add("gear", *box((s * x, y, r - stand), (0.22, 2 * tandem + 0.4, 0.24)), "#aeb4bd", flat=True)
+        leg(s * x, y, r, top, r * 0.22)
+    small = r * 0.68
+    for dx in (-1, 1):
+        tyre(dx * small * 0.5, nose_y, small, small * 0.28)
+    leg(0, nose_y, small, nose_top if nose_top is not None else top, small * 0.22)
+
+
+GEAR = {
+    "narrow": (4.15, 0.6, (3.8, -0.9), 13.0, -1.0, 0.0, -1.7),
+    "wide": (6.05, 0.7, (5.3, -2.0), 25.5, -1.4, 0.78, -2.6),
+    "prop": (2.35, 0.43, (2.05, -0.4), 9.6, -1.2, 0.0, -1.2),
+    "bizjet": (2.0, 0.34, (1.7, -1.7), 6.6, -0.75, 0.0, -0.95),
+}
+
 KINDS = {"narrow": narrow, "wide": wide, "prop": prop, "bizjet": bizjet, "heli": heli}

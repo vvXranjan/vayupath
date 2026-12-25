@@ -1,25 +1,41 @@
 /** The 3D map: terrain, aircraft, halos, trails and cameras. */
 
 import { AmbientLight, type Color, DirectionalLight, type Layer, LightingEffect, MapView as DeckView } from "@deck.gl/core";
-import { LineLayer, PathLayer, ScatterplotLayer } from "@deck.gl/layers";
+import { IconLayer, LineLayer, PathLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { SimpleMeshLayer } from "@deck.gl/mesh-layers";
 import maplibregl from "maplibre-gl";
 import { type Axes, arrow, axes, lean, pose, scale, size, toWorld, turn, unit, type Vec } from "./attitude";
-import { style } from "./basemap";
+import { AIRPORTS } from "./airports";
+import { NASA, NASA_DIRECT, PICTURES, pictureLayer, pictures, style, TERRAIN } from "./basemap";
 import { type Dials, REACH } from "./dials";
 import type { Source } from "./feed";
+import { Ahead, around, fill } from "./ahead";
 import { Inside, type Seat } from "./inside";
 import { deckMesh, type Kind, KINDS, kindOf, lengthOf, loadModel } from "./models";
 import { errorRadius, freshness, type Mover, turnBetween } from "./motion";
-import { dartMesh, planeMesh } from "./plane";
+import { drawSheet, type Sheet, tintOf } from "./icons";
+import { night as shadow } from "./night";
+import { planeMesh } from "./plane";
 import { Pace } from "./pace";
+import { arrowTo, moonAt, skyColours, STARS } from "./heavens";
+import { type Colour, glideColours, glideLamps, type Light, runwayLights, taxiLights } from "./lights";
+import { CityLights, layerHeight, mercator, type Outside, OutsideLayer, worldAt } from "./outside";
+import { type End, ends, type Line, paint } from "./runways";
+import { about as aboutTower, EYES, MODEL_M, tallOf, type Tower, TOWERS } from "./towers";
+import { stretchFor } from "./view-math";
+import { Weather } from "./weather";
 import type { RoutesData } from "./routes";
+import { arc, type Trip, tripNow } from "./trip";
 import { darkness, sunArrow, sunHeight } from "./sun";
-import { heightColour, isDark, type LightMode, paintMap, type Palette, palette, type RGB, settle } from "./theme";
+import { heightColour, isDark, type LightMode, paintMap, type Palette, palette, type Photo, type RGB, settle } from "./theme";
 
-export type View = "tilt" | "top" | "follow" | "window" | "cockpit";
-const RIDES: readonly View[] = ["follow", "window", "cockpit"];
+/**
+ * "runway" is a camera standing beside a runway. Only the landing camera uses it.
+ * "tower" is the view from a control tower. It needs no aircraft.
+ */
+export type View = "tilt" | "top" | "follow" | "window" | "cockpit" | "runway" | "tower";
+const RIDES: readonly View[] = ["follow", "window", "cockpit", "runway", "tower"];
 
 /** Length of an airliner on screen, in pixels, when its true size would be smaller. */
 const planePx = (zoom: number) => Math.min(34, Math.max(13, 13 + (zoom - 4) * 5));
@@ -27,17 +43,24 @@ const PLANE_M = 40;
 const HOME: maplibregl.LngLatBoundsLike = [[68.5, 7.5], [95, 34]];
 /** India and its neighbours. Further out there is no data, only large map tiles to download. */
 const LIMITS: maplibregl.LngLatBoundsLike = [[48, -10], [118, 48]];
-/** Below this zoom aircraft are drawn as flat arrows. Models would melt into one another. */
-const DART_ZOOM = 6.2;
+/** Below this zoom aircraft are drawn as flat shapes. Models would melt into one another. */
+const DART_ZOOM = 7.4;
+/** Height of the flat aircraft on screen, in pixels, and how the kinds compare. */
+const iconPx = (zoom: number) => Math.min(40, Math.max(21, 21 + (zoom - 4) * 5));
+const ICON: Record<Kind, number> = { narrow: 1, wide: 1.28, prop: 0.9, bizjet: 0.8, heli: 0.9 };
 /** From this zoom on, the aircraft nearest to the middle get their detailed model. */
 const MODEL_ZOOM = 10;
 const MODELS_AT_ONCE = 30;
 /** Angle of view, top to bottom, in degrees. The first is what MapLibre and deck.gl both use. */
 const FOV = 36.87;
-const SEAT_FOV: Record<Seat, number> = { window: 47, cockpit: 54 };
+const SEAT_FOV: Record<Seat, number> = { window: 47, cockpit: 56 };
 /** The cockpit map is drawn larger than the screen, so its corners stay filled when we bank. */
 const SPARE = 1.5;
 const RAD = Math.PI / 180;
+/** How high the middle of each model stands above the ground, on its wheels. */
+const STAND: Record<Kind, number> = { narrow: 4.15, wide: 6.05, prop: 2.35, bizjet: 2.0, heli: 1.66 };
+/** Below this height the ground is drawn, not photographed. Two values, so it cannot flicker. */
+const LOW = [500, 750] as const;
 /** Seconds for the camera to travel to the aircraft. */
 const TRIP_S = 2.4;
 /** From a seat, the camera looks at a point this far away. */
@@ -78,9 +101,24 @@ function homePadding(): maplibregl.PaddingOptions {
     : { top: 150, bottom: 130, left: 10, right: 10 };
 }
 
-/** Heights are stretched when far out, or an airliner at 11 km would look flat on the ground. */
-export function stretchFor(zoom: number): number {
-  return zoom < 6 ? 10 : zoom < 8 ? 5 : zoom < 10 ? 2 : 1;
+/** Walls and roofs of a town after dark: some windows lit, most not. Always the same pattern. */
+function windowsPicture(): ImageData {
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#121727";
+  c.fillRect(0, 0, size, size);
+  let seed = 7;
+  const chance = () => (seed = (seed * 16_807) % 2_147_483_647) / 2_147_483_647;
+  for (let y = 5; y < size; y += 16) {
+    for (let x = 5; x < size; x += 12) {
+      const lit = chance();
+      c.fillStyle = lit < 0.2 ? "#ffd490" : lit < 0.27 ? "#dfe9ff" : lit < 0.42 ? "#6b5636" : "#1a2136";
+      c.fillRect(x, y, 5, 7);
+    }
+  }
+  return c.getImageData(0, 0, size, size);
 }
 
 export class MapView {
@@ -93,6 +131,11 @@ export class MapView {
   stretch = 10;
   frames = 0;
   light: LightMode = "auto";
+  /** Seconds added to the time for the sun, moon and stars only. For tests and pictures. */
+  skyShift = 0;
+  private get skyTime(): number {
+    return this.feed.now() + this.skyShift;
+  }
   /** 0 is day, 1 is night. */
   night = -1;
   onNight: (night: number) => void = () => {};
@@ -108,8 +151,31 @@ export class MapView {
   private dirty = true;
   private ready = false;
   /** True while the ground is shown as satellite pictures. */
-  photo = false;
+  photo: Photo = false;
+  /** Satellite pictures on the open map, chosen by hand. */
+  satellite = false;
+  /** Set once we have a key for detailed pictures and they work. */
+  sharp = false;
+  onPictures: () => void = () => {};
   readonly inside: Inside;
+  readonly weather: Weather;
+  /** When set, only these aircraft are drawn at full strength. */
+  only: Set<string> | null = null;
+  /** Leave the others out completely, instead of drawing them faintly. */
+  hideOthers = false;
+  /** The aircraft under the mouse, and where the mouse is. */
+  onHover: (hex: string | null, x: number, y: number) => void = () => {};
+  private sheet: Sheet | null = null;
+  private sheetFor = "";
+  private readonly trips = new WeakMap<object, Trip | null>();
+  /** Where the camera beside the runway stands. */
+  private post: { lat: number; lon: number } | null = null;
+  /** The tower we stand in, and where we look: degrees from north, and above level. */
+  tower: Tower | null = null;
+  private watch = { yaw: 0, tip: -4, fov: 50 };
+  private ends: End[] = [];
+  private lamps: Light[] = [];
+  private lampsUp = 0;
   /** The camera around a followed aircraft: metres away, degrees from its tail, degrees above. */
   private chase = { metres: 150, side: 28, above: 14 };
   private camHeading = 0;
@@ -140,12 +206,19 @@ export class MapView {
       attributionControl: false,
       // Smooth edges, needed where a wing line is only a pixel wide. Sharp screens do without.
       canvasContextAttributes: { antialias: devicePixelRatio < 2 },
+      // Zooming out and in again finds everything still there. And pieces of map that were on
+      // their way when a zoom began still arrive, so there is something to show in between.
+      maxTileCacheZoomLevels: 9,
+      cancelPendingTileRequestsWhileZooming: false,
     });
     this.map.addControl(new maplibregl.AttributionControl({ compact: true }), "bottom-right");
     // The cockpit view tilts and enlarges the map. The credits must stay where they are.
     const credits = this.map.getContainer().querySelector<HTMLElement>(".maplibregl-control-container")!;
     credits.classList.add("maplibregl-map");
+    credits.setAttribute("role", "region");
+    credits.setAttribute("aria-label", "Map credits");
     document.body.append(credits);
+    this.weather = new Weather(this.map);
     this.inside = new Inside(() => (this.dirty = true));
     this.map.getContainer().after(this.inside.canvas);
     this.overlay = new MapboxOverlay({
@@ -156,8 +229,11 @@ export class MapView {
     });
     // Not "load": that waits for every tile, so slow terrain would hold back the aircraft.
     this.map.once("style.load", () => {
+      this.map.addLayer(this.outside, "towns");
       this.map.addControl(this.overlay as unknown as maplibregl.IControl);
       this.ready = true;
+      this.map.addImage("windows", windowsPicture(), { pixelRatio: 2 });
+      this.towerNames();
       this.setLight();
       this.setTerrain();
       // Flat map and aircraft first. Mountains rise once the first view has settled.
@@ -189,7 +265,40 @@ export class MapView {
       // While following, a click on the empty sky is most likely a missed drag.
       if (hex || !this.riding) this.onPick(hex);
     });
+    // Fingers have no hover, so only for a mouse. At most one look at a time.
+    let looking = false;
+    const leave = () => this.onHover(null, 0, 0);
+    if (matchMedia("(hover: hover)").matches) {
+      this.map.on("mousemove", (e) => {
+        if (looking || this.seated || e.originalEvent.buttons) return;
+        looking = true;
+        requestAnimationFrame(() => {
+          looking = false;
+          const hit = this.overlay.pickObject({ x: e.point.x, y: e.point.y, radius: 8, layerIds: ["planes", "darts", "near-body", "near-accent"] });
+          this.onHover((hit?.object as Shown | undefined)?.mover.report.hex ?? null, e.point.x, e.point.y);
+        });
+      });
+      this.map.on("mouseout", leave);
+      this.map.on("movestart", leave);
+    }
+    this.map.on("idle", () => this.paintRunways());
+    // While riding the map is never idle, so look now and then.
+    setInterval(() => this.riding && this.low && this.paintRunways(), 3000);
+    // The rooms and the usual aircraft, once everything else is quiet. Then a seat opens at once.
+    this.map.once("idle", () => setTimeout(() => {
+      const net = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
+      if (!net?.saveData) for (const name of ["narrow", "cabin", "cockpit", "wide", "prop"] as const) loadModel(name).catch(() => {});
+    }, 2500));
     this.map.on("zoom", () => this.setTerrain());
+    // Finished pictures of the ground keep the line widths and brightness of the zoom they were
+    // painted at. Side by side, old and new ones look like patches. So paint once more at the end.
+    let paintedAt = 0;
+    this.map.on("zoomend", () => {
+      const zoom = this.map.getZoom();
+      if (this.riding || Math.abs(zoom - paintedAt) < 0.25) return;
+      paintedAt = zoom;
+      this.repaintGround();
+    });
     this.map.on("move", () => {
       this.dirty = true;
     });
@@ -200,23 +309,62 @@ export class MapView {
   }
 
   /** Match the chart to the sun over the middle of the view, or to the viewer's choice. */
-  setLight(mode: LightMode = this.light): void {
+  setLight(mode: LightMode = this.light, again = false): void {
     this.light = mode;
     if (!this.ready) return;
+    this.weather.fly(this.riding);
     const c = this.map.getCenter();
     const want =
-      mode === "day" ? 0 : mode === "night" ? 1 : darkness(sunHeight(c.lat, c.lng, this.feed.now()));
+      mode === "day" ? 0 : mode === "night" ? 1 : darkness(sunHeight(c.lat, c.lng, this.skyTime));
     const night = settle(want);
-    const photo = this.riding;
-    if (night === this.night && photo === this.photo) return;
+    const photo: Photo = this.riding && this.low && !this.sharp ? "low"
+      : this.seated ? "seat" : this.riding ? "follow" : this.satellite && "map";
+    const early = !!this.trip && performance.now() - this.trip.at < TRIP_S * 550;
+    if (night === this.night && photo === this.photo && early === this.early && !again) return;
+    this.early = early;
     this.night = night;
     this.photo = photo;
     // Satellite pictures are dark even by day, so marks on them use their light version.
-    this.colours = palette(photo ? 1 : night);
-    paintMap(this.map, night, photo);
-    document.body.classList.toggle("photo", photo);
+    this.colours = palette(photo && photo !== "low" ? 1 : night);
+    this.sunChecked = -1e9;
+    const at = this.riding ? skyColours(mode === "day" ? 45 : mode === "night" ? -25 : sunHeight(c.lat, c.lng, this.skyTime)) : null;
+    const paint = (v: readonly number[]) => `rgb(${v.map((x) => Math.round(x * 255)).join(",")})`;
+    paintMap(this.map, night, photo, this.sharp, early, at ? { sky: paint(at.middle), haze: paint(at.away) } : undefined);
+    this.shade();
+    // With hills on, the map keeps finished pictures of the ground and only throws them away when
+    // a change begins, not when its half second of fading is over. From a camera that stands
+    // still, the ground would stay in the old colours.
+    for (const ms of [100, 400, 800]) setTimeout(() => {
+      this.repaintGround();
+    }, ms);
+    this.weather.scene(photo === "low" ? "low" : this.riding ? "ride" : "map", isDark(night));
+    document.body.classList.toggle("photo", !!photo && photo !== "low");
     this.dirty = true;
     this.onNight(night);
+  }
+
+  private repaintGround(): void {
+    (this.map as unknown as { terrain?: { tileManager?: { freeRtt?(): void } } }).terrain?.tileManager?.freeRtt?.();
+    this.map.triggerRepaint();
+  }
+
+  /** The real edge of the night. Not on a map that is already dark, and not from a seat. */
+  private shade(): void {
+    const on = !this.riding && !isDark(this.night) && this.light !== "night";
+    const source = this.map.getSource("night") as maplibregl.GeoJSONSource | undefined;
+    if (!source || !this.map.getLayer("night")) return;
+    this.map.setLayoutProperty("night", "visibility", on ? "visible" : "none");
+    if (!on || Math.abs(this.feed.now() - this.shadeAt) < 60) return;
+    this.shadeAt = this.feed.now();
+    source.setData(shadow(this.shadeAt));
+  }
+  private shadeAt = 0;
+
+  /** Where this aircraft is probably going. Worked out once for each report. */
+  tripOf(m: Mover): Trip | null {
+    let t = this.trips.get(m.report);
+    if (t === undefined) this.trips.set(m.report, (t = tripNow(m.report, m.report)));
+    return t;
   }
 
   setRoutes(routes: RoutesData | null): void {
@@ -259,6 +407,77 @@ export class MapView {
     });
   }
 
+  /** Metres between this aircraft's wheels and the land under it, as drawn. */
+  heightAbove(m: Mover): number {
+    const p = m.place(this.feed.now());
+    const { kind, length } = this.about(m);
+    return Math.max(0, p.alt - this.groundUnder(p) - (STAND[kind] * length) / KINDS[kind].length);
+  }
+
+  /** Climb a control tower and look at the runway. */
+  climb(t: Tower): void {
+    if (this.riding && this.view !== "tower") this.setView("tilt");
+    this.tower = t;
+    this.low = true;
+    this.flat = null;
+    this.watch = { yaw: 0, tip: -5, fov: 50 };
+    this.aimed = false;
+    this.setView("tower");
+  }
+  private aimed = false;
+
+  /** Stand in the tower. The airport is laid out flat, as for an aircraft on its wheels. */
+  private stand(now: number): void {
+    const t = this.tower!;
+    if (this.flat === null) {
+      const up = this.groundUnder(t);
+      // Wait for the land to arrive, or every aircraft would be as much too high.
+      if (up || !this.terrainOn) {
+        this.flat = up / (this.terrainDrawn || 1);
+        this.setTerrain();
+      }
+    }
+    if (!this.aimed && this.ends.length) {
+      // Towards the middle of the nearest runway
+      const east = 111_320 * Math.cos(t.lat * RAD);
+      const middles = this.ends.map((e) => [(e.from[0] + (e.along[0] * e.long) / 2 - t.lon) * east, (e.from[1] + (e.along[1] * e.long) / 2 - t.lat) * 111_320]);
+      const [x, y] = middles.reduce((a, b) => (Math.hypot(...b) < Math.hypot(...a) ? b : a));
+      if (Math.hypot(x, y) < 6000) {
+        this.watch.yaw = (Math.atan2(x, y) / RAD + 360) % 360;
+        this.aimed = true;
+      }
+    }
+    const eye = tallOf(t) * EYES + (this.flat === null ? this.groundUnder(t) : 0);
+    const { yaw, tip, fov } = this.watch;
+    const look = arrow(yaw, tip);
+    const reach = Math.min(FAR, eye * 26);
+    this.setFrame(fov, 1, 0);
+    this.shot = { off: [0, 0, 1], look };
+    const to = new maplibregl.LngLat(t.lon + (look[0] * reach) / (111_320 * Math.cos(t.lat * RAD)), t.lat + (look[1] * reach) / 111_320);
+    this.map.jumpTo({ ...this.map.calculateCameraOptionsFromTo(new maplibregl.LngLat(t.lon, t.lat), eye, to, eye + look[2] * reach), padding: NO_PADDING });
+    this.shine(t, now);
+  }
+
+  /** Metres from the camera to the aircraft we ride with. */
+  get cameraDistance(): number {
+    return this.tower ? Infinity : size(this.shot.off);
+  }
+
+  /** Move the map only as far as needed to see all of these. */
+  showAll(movers: Mover[]): void {
+    if (!movers.length || this.riding) return;
+    const box = new maplibregl.LngLatBounds();
+    for (const m of movers) {
+      const p = m.place(this.feed.now());
+      box.extend([p.lon, p.lat]);
+    }
+    const wide = innerWidth > 760;
+    this.map.fitBounds(box, {
+      padding: wide ? { top: 60, bottom: 80, left: innerWidth > 1000 ? 330 : 40, right: 340 } : this.clear(),
+      maxZoom: 9, pitch: this.map.getPitch(), bearing: this.map.getBearing(), duration: this.calm ? 0 : 1400,
+    });
+  }
+
   ringMetres(hex: string): number {
     const m = this.feed.aircraft.get(hex);
     return m ? this.ringOf(m, this.feed.now()) : 0;
@@ -279,13 +498,140 @@ export class MapView {
     this.dirty = true;
   }
 
+  private early = false;
+  /** Riding close to the ground. */
+  private low = false;
+  /**
+   * On its wheels: the airport is laid out flat. The height data is too rough for a view from
+   * five metres up, where every bump of it would be a wall. This is the height we took away.
+   */
+  private flat: number | null = null;
+
+  private land(m: Mover, p: { lat: number; lon: number; alt: number }): void {
+    if (m.report.ground !== (this.flat !== null)) {
+      this.flat = m.report.ground ? this.groundUnder(p) / (this.terrainDrawn || 1) : null;
+      this.setTerrain();
+    }
+    const height = m.report.ground ? 0 : p.alt - this.groundUnder(p);
+    const low = height < LOW[this.low ? 1 : 0];
+    if (low !== this.low) {
+      this.low = low;
+      this.setLight();
+    } else if (this.early) this.setLight();
+  }
+
+  /** Loads the ground here, and where the aircraft will be soon. */
+  private lookAhead(m: Mover): void {
+    const net = (navigator as unknown as { connection?: { saveData?: boolean } }).connection;
+    if (net?.saveData || !this.map.getSource("photo") || m.report.ground) return;
+    const p = m.place(this.feed.now());
+    const h = m.heading(this.feed.now()) * RAD;
+    const from = pictures(this.key).photo as { tiles: string[] };
+    const spot = (s: number) => {
+      const d = (m.report.speed ?? 0) * s;
+      return [p.lat + (d * Math.cos(h)) / 111_320, p.lon + (d * Math.sin(h)) / (111_320 * Math.cos(p.lat * RAD))] as const;
+    };
+    const hills = [...around(...spot(0), [8, 9, 10]), ...around(...spot(120), [9, 10])].map((t) => fill(TERRAIN.tiles[0], t));
+    this.ahead.want([
+      ...hills,
+      ...around(...spot(0), [9, 10, 11, 12]), ...around(...spot(60), [10, 11, 12]), ...around(...spot(150), [10, 11]),
+    ].map((t) => (typeof t === "string" ? t : fill(from.tiles[0], t))));
+  }
+  private readonly ahead = new Ahead();
+  private aheadAt = 0;
+  private key: string | null = null;
+
+  /** Names of the towers, from close by. */
+  private towerNames(): void {
+    this.map.addSource("towers", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: TOWERS.map((t) => ({ type: "Feature" as const, properties: { name: t.height ? `Control tower, ${t.height} m` : "Control tower" }, geometry: { type: "Point" as const, coordinates: [t.lon, t.lat] } })) },
+    });
+    this.map.addLayer({
+      id: "tower-name", type: "symbol", source: "towers", minzoom: 12.5,
+      layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Bold"], "text-size": 11.5, "text-offset": [0, 1.2], "text-anchor": "top" },
+      paint: { "text-color": "#8f1358", "text-halo-color": "#edf1e6", "text-halo-width": 1.6 },
+    });
+  }
+  towerText(): string {
+    return this.tower ? aboutTower(this.tower) : "";
+  }
+
+  /** Lay stripes and numbers on the runways now on the map. */
+  private paintRunways(): void {
+    if (this.map.getZoom() < 12.5 || (this.riding && !this.low)) return;
+    const data = paint(this.runwayLines());
+    const print = JSON.stringify(data.features.filter((_, i) => i % 30 === 0).map((f) => f.geometry.coordinates[0][0].map((v) => v.toFixed(5))));
+    if (!data.features.length || print === this.painted) return;
+    this.painted = print;
+    this.ends = ends(this.runwayLines());
+    this.lamps = runwayLights(this.ends);
+    this.taxi = taxiLights(this.taxiLines());
+    (this.map.getSource("paint") as maplibregl.GeoJSONSource | undefined)?.setData(data);
+  }
+  private painted = "";
+  private taxi: Light[] = [];
+  private taxiLines(): { points: number[][] }[] {
+    return this.map.querySourceFeatures("omt", { sourceLayer: "aeroway", filter: ["==", ["get", "class"], "taxiway"] })
+      .flatMap((f) => (f.geometry.type === "LineString" ? [{ points: f.geometry.coordinates }] : []));
+  }
+
+  /** The runways in the pieces of map we have now. */
+  private runwayLines(): Line[] {
+    return this.map.querySourceFeatures("omt", { sourceLayer: "aeroway", filter: ["==", ["get", "class"], "runway"] })
+      .flatMap((f) => (f.geometry.type === "LineString" && f.properties.ref ? [{ ref: String(f.properties.ref), points: f.geometry.coordinates }] : []));
+  }
+
+  /**
+   * The start of the runway this aircraft is lined up with, or null. Also decides where the
+   * camera beside the runway stands: near the spot where wheels usually touch.
+   */
+  findRunway(m: Mover, near: { lat: number; lon: number }): { lat: number; lon: number; name: string } | null {
+    const track = m.report.track;
+    if (this.spot?.hex === m.report.hex) return this.spot.at;
+    if (track === undefined || !this.ready) return null;
+    const p = m.place(this.feed.now());
+    const east = 111_320 * Math.cos(near.lat * RAD);
+    const metres = (a: number[], lon: number, lat: number): [number, number] => [(a[0] - lon) * east, (a[1] - lat) * 111_320];
+    let best: { hex: string; at: { lat: number; lon: number; name: string }; side: number } | null = null;
+    for (const e of ends(this.runwayLines())) {
+      if (Math.hypot(...metres(e.from, near.lon, near.lat)) > 7000) continue;
+      const [ax, ay] = [e.along[0] * east, e.along[1] * 111_320];
+      if (Math.abs(turnBetween((Math.atan2(ax, ay) / RAD + 360) % 360, track)) > 15) continue;
+      const [x, y] = metres(e.from, p.lon, p.lat);
+      const [ahead, side] = [x * ax + y * ay, Math.abs(x * ay - y * ax)];
+      if (ahead < -1500 || ahead > 16_000 || side > 150 + ahead * 0.06) continue;
+      if (best && side >= best.side) continue;
+      const stand = [0, 1].map((i) => e.from[i] + e.along[i] * 430 + e.right[i] * 95);
+      this.post = { lon: stand[0], lat: stand[1] };
+      best = { hex: m.report.hex, at: { lon: e.from[0], lat: e.from[1], name: e.name }, side };
+    }
+    this.spot = best;
+    return best?.at ?? null;
+  }
+  private spot: { hex: string; at: { lat: number; lon: number; name: string } } | null = null;
+
   private setTerrain(): void {
     if (!this.ready) return;
-    const want = this.riding ? 1 : stretchFor(this.map.getZoom());
+    const want = this.riding ? (this.flat === null ? 1 : 0) : stretchFor(this.map.getZoom());
     this.terrainStretch = want;
     if (!this.terrainOn || want === this.terrainDrawn) return;
+    const old = this.terrainDrawn;
     this.terrainDrawn = want;
+    this.dirty = true;
+    // A new terrain throws away every finished picture of the ground, and painting them all again
+    // is what one sees as a break. The factor alone can change while the pictures stay.
+    const terrain = this.map.terrain as unknown as { exaggeration?: number } | null;
+    if (old && want && terrain && "exaggeration" in terrain) {
+      terrain.exaggeration = want;
+      this.map.triggerRepaint();
+      return;
+    }
     this.map.setTerrain({ source: "ground", exaggeration: want });
+    // MapLibre keeps 30 painted pieces of ground. A cockpit view needs about 40, and with too
+    // little room it paints them all again for every frame. Private, so it may be missing.
+    const pool = (this.map.painter as unknown as { renderToTexture?: { pool?: { _size: number } } }).renderToTexture?.pool;
+    if (pool?._size) pool._size = 72;
     this.dirty = true;
   }
 
@@ -298,6 +644,69 @@ export class MapView {
     return this.view === "window" || this.view === "cockpit" ? this.view : null;
   }
 
+  setSatellite(on: boolean): void {
+    this.satellite = on;
+    this.setLight();
+  }
+
+  /** Swap the satellite pictures for Esri's, which show single aircraft on the ground. */
+  sharpenPictures(key: string | null): void {
+    if (!this.ready) return void this.map.once("style.load", () => setTimeout(() => this.sharpenPictures(key)));
+    const from = pictures(key);
+    this.key = key;
+    for (const id of PICTURES.slice(1)) {
+      if (this.map.getLayer(id)) this.map.removeLayer(id);
+      if (this.map.getSource(id)) this.map.removeSource(id);
+      this.map.addSource(id, from[id]);
+      this.map.addLayer(pictureLayer(id), "lights");
+    }
+    this.sharp = !!key;
+    this.setLight(this.light, true);
+    this.onPictures();
+    if (!key) return;
+    // A wrong or used-up key must not leave the map without pictures. Only failures in a row
+    // count: a few lost pictures in a long day are normal.
+    let failed = 0;
+    const fine = (e: { sourceId?: string; tile?: unknown }) => {
+      if (e.tile && e.sourceId?.startsWith("photo") && e.sourceId !== "photo-far") failed = 0;
+    };
+    const count = (e: { sourceId?: string }) => {
+      if (!e.sourceId?.startsWith("photo") || e.sourceId === "photo-far" || ++failed < 8) return;
+      this.map.off("error", count as never);
+      this.map.off("sourcedata", fine as never);
+      console.warn("Detailed pictures failed 8 times. Back to the open ones.");
+      setTimeout(() => this.sharpenPictures(null));
+    };
+    this.map.on("error", count as never);
+    this.map.on("sourcedata", fine as never);
+  }
+
+  /** Straight down on an airport, with its runways filling the screen. */
+  overAirport(lat: number, lon: number): void {
+    if (this.riding) this.setView("tilt");
+    this.view = "top";
+    this.onView("top");
+    const ms = this.calm ? 0 : 2600;
+    const visit = ++this.visit;
+    this.map.flyTo({ center: [lon, lat], zoom: 13, pitch: 0, bearing: 0, duration: ms, padding: this.clear() });
+    // The list of airports only knows roughly where each one is. The drawing knows exactly.
+    const fit = () => {
+      if (visit !== this.visit || this.map.isMoving()) return;
+      const box = new maplibregl.LngLatBounds();
+      for (const f of this.map.querySourceFeatures("omt", { sourceLayer: "aeroway", filter: ["==", ["get", "class"], "runway"] })) {
+        const lines = f.geometry.type === "LineString" ? [f.geometry.coordinates] : f.geometry.type === "Polygon" ? f.geometry.coordinates : [];
+        for (const [x, y] of lines.flat()) {
+          if (Math.hypot((x - lon) * Math.cos(lat * RAD), y - lat) < 0.045) box.extend([x, y]);
+        }
+      }
+      if (box.isEmpty()) return;
+      const pad = innerWidth > 760 ? { top: 40, bottom: 60, left: innerWidth > 1300 ? 300 : 30, right: 330 } : { ...this.clear() };
+      this.map.fitBounds(box, { padding: pad, maxZoom: 15.5, pitch: 0, bearing: 0, duration: this.calm ? 0 : 900 });
+    };
+    this.map.once("moveend", () => (this.map.areTilesLoaded() ? fit() : this.map.once("idle", fit)));
+  }
+  private visit = 0;
+
   /** Move to the window on the other side of the aircraft. */
   otherSide(): void {
     this.inside.swap();
@@ -306,7 +715,10 @@ export class MapView {
 
   select(hex: string | null): void {
     this.picked = hex;
-    if (!hex && this.riding) this.setView("tilt");
+    this.spot = null;
+    this.post = null;
+    this.aheadAt = 0;
+    if (!hex && this.riding && this.view !== "tower") this.setView("tilt");
     this.dirty = true;
   }
 
@@ -336,7 +748,11 @@ export class MapView {
 
   setView(view: View): void {
     const target = this.picked ? this.feed.aircraft.get(this.picked) : undefined;
-    if (RIDES.includes(view) && !target) return;
+    if (RIDES.includes(view) && view !== "tower" && !target) return;
+    if (view === "tower" && !this.tower) return;
+    const left = this.view === "tower" && view !== "tower" ? this.tower : null;
+    if (view !== "tower") this.tower = null;
+    if (view === "runway" && !this.post) return;
     const was = this.view;
     const rode = this.riding;
     const before = rode ? this.shot : target ? this.shotNow(target) : null;
@@ -346,7 +762,7 @@ export class MapView {
       this.map.touchPitch, this.map.doubleClickZoom, this.map.keyboard,
     ];
     if (this.riding) {
-      const { kind, length } = this.about(target!);
+      const { kind, length } = target ? this.about(target) : { kind: "narrow" as Kind, length: 40 };
       if (!rode) {
         this.map.stop();
         for (const h of hands) h.disable();
@@ -354,7 +770,7 @@ export class MapView {
         this.map.setCenterClampedToGround(false);
         this.map.setMaxPitch(179);
         this.sharpen();
-        this.camHeading = target!.heading(this.feed.now());
+        this.camHeading = target?.heading(this.feed.now()) ?? 0;
         this.camBank = 0;
         this.camAt = 0;
       }
@@ -365,12 +781,15 @@ export class MapView {
       }
       if (this.seated) this.inside.sit(this.seated, kind);
       else this.inside.hide();
-      this.trip = this.calm || !before ? null : { from: before, fov: this.fov, at: performance.now() };
+      // To and from the runway it is a cut, as in a film. A flight between the two would be a blur.
+      this.trip = this.calm || !before || view === "runway" || was === "runway" || view === "tower" || left ? null : { from: before, fov: this.fov, at: performance.now() };
       this.setTerrain();
     } else {
-      const p = target?.place(this.feed.now());
+      const p = left ? { lat: left.lat, lon: left.lon, alt: 1500 } : target?.place(this.feed.now());
       if (rode) {
         this.trip = null;
+        this.low = false;
+        this.flat = null;
         this.inside.hide();
         this.setFrame(FOV, 1, 0);
         this.sharpen();
@@ -393,6 +812,8 @@ export class MapView {
       this.map.easeTo({ ...change, duration: this.calm ? 0 : rode ? 1500 : 900 });
       this.setTerrain();
     }
+    // Up close to the long lens, taxiway signs would be as large as a house.
+    if (this.map.getLayer("taxi-name")) this.map.setLayoutProperty("taxi-name", "visibility", view === "runway" ? "none" : "visible");
     this.setLight();
     this.dirty = true;
     this.onView(view);
@@ -407,7 +828,8 @@ export class MapView {
       return b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0;
     };
     const nearer = (times: number) => {
-      if (this.seated) this.inside.leanIn(times);
+      if (this.view === "tower") this.watch.fov = Math.min(70, Math.max(4, this.watch.fov * times));
+      else if (this.seated) this.inside.leanIn(times);
       else {
         const least = this.picked && this.feed.aircraft.has(this.picked) ? this.about(this.feed.aircraft.get(this.picked)!).length * 0.9 : 30;
         this.chase.metres = Math.min(80_000, Math.max(least, this.chase.metres * times));
@@ -415,7 +837,10 @@ export class MapView {
       this.dirty = true;
     };
     const look = (right: number, up: number) => {
-      if (this.seated) this.inside.look(right, up);
+      if (this.view === "tower") {
+        this.watch.yaw = (this.watch.yaw + right + 360) % 360;
+        this.watch.tip = Math.min(50, Math.max(-60, this.watch.tip + up));
+      } else if (this.seated) this.inside.look(right, up);
       else {
         this.chase.side -= right * 2.4;
         this.chase.above = Math.min(85, Math.max(-25, this.chase.above - up * 2.4));
@@ -522,7 +947,7 @@ export class MapView {
   }
 
   get targetStretch(): number {
-    return this.terrainStretch || 10;
+    return this.riding ? 1 : this.terrainStretch || 10;
   }
 
   private metresPerPixel(): number {
@@ -551,8 +976,26 @@ export class MapView {
     this.feed.step();
     const now = this.feed.now();
     const target = this.picked ? this.feed.aircraft.get(this.picked) : undefined;
-    if (this.riding && target) this.ride(target, now, ms);
+    if (target && ms - this.aheadAt > 15_000) {
+      this.aheadAt = ms;
+      this.lookAhead(target);
+    }
+    if (this.view === "tower") this.stand(now);
+    else if (this.riding && target) {
+      this.land(target, target.place(now));
+      this.ride(target, now, ms);
+    }
     const ground = this.riding && target ? this.groundUnder(target.place(now)) : 0;
+    const close = this.riding || this.map.getZoom() > 10;
+    /** Height to draw at. Parked aircraft report none, so they go on the land under them. */
+    const height = (p: { lat: number; lon: number; alt: number }, m: Mover, picked: boolean): number => {
+      const { kind, length } = this.about(m);
+      const stand = (STAND[kind] * length) / KINDS[kind].length;
+      if (m.report.ground) return (close ? this.groundUnder(p) : 0) + stand;
+      if (!this.riding) return p.alt * this.stretch;
+      const alt = p.alt - (this.flat ?? 0);
+      return picked ? Math.max(alt, ground + stand) : alt;
+    };
 
     const expire = this.feed.meta?.expire_s ?? 300;
     const shown: Shown[] = [];
@@ -562,15 +1005,16 @@ export class MapView {
       const r = mover.report;
       const age = now - r.t;
       const picked = r.hex === this.picked;
+      if (this.hideOthers && this.only && !picked && !this.only.has(r.hex)) continue;
       const { climb, bank } = pose(r, now);
       const { kind, length } = this.about(mover);
       shown.push({
         kind, length, climb,
         bank: picked && this.riding ? this.camBank : bank,
         mover,
-        at: [p.lon, p.lat, picked && this.riding ? Math.max(p.alt, ground + 3) : p.alt * this.stretch],
+        at: [p.lon, p.lat, height(p, mover, picked)],
         heading: mover.heading(now),
-        alpha: freshness(age, expire),
+        alpha: freshness(age, expire) * (this.only && !picked && !this.only.has(r.hex) ? 0.16 : 1),
         halo: this.ringOf(mover, now),
         picked,
         colour: picked
@@ -596,8 +1040,20 @@ export class MapView {
 
   /** Height of the land under this place, in metres. */
   private groundUnder(p: { lat: number; lon: number }): number {
-    return this.map.queryTerrainElevation([p.lon, p.lat]) ?? 0;
+    // The map's own queryTerrainElevation fails when no land is in view, as when looking up at
+    // an aircraft. Asking for a fixed level of detail always works, once that piece has arrived.
+    const terrain = this.map.terrain as unknown as { getElevationForLngLatZoom?(at: maplibregl.LngLat, zoom: number): number } | null;
+    if (!terrain?.getElevationForLngLatZoom || !this.terrainDrawn) return 0;
+    const spot = `${p.lat.toFixed(2)},${p.lon.toFixed(2)}`;
+    const height = terrain.getElevationForLngLatZoom(new maplibregl.LngLat(p.lon, p.lat), 10) / this.terrainDrawn;
+    if (height) {
+      if (this.heights.size > 500) this.heights.clear();
+      this.heights.set(spot, height);
+    }
+    // Pieces out of view may be thrown away. The land has not moved since.
+    return (height || (this.heights.get(spot) ?? 0)) * this.terrainDrawn;
   }
+  private readonly heights = new Map<string, number>();
 
   /** The detailed shapes, once they have arrived. Until then the simple one is drawn. */
   private shape(kind: Kind): Record<string, object> | undefined {
@@ -616,9 +1072,9 @@ export class MapView {
 
   /** The aircraft that deserve a detailed model: the selected one, and the nearest when close. */
   private detailed(shown: Shown[]): Set<Shown> {
-    if (this.riding) return new Set(shown.filter((d) => d.picked && this.shape(d.kind)));
-    if (this.map.getZoom() < MODEL_ZOOM) return new Set();
-    const c = this.map.getCenter();
+    if (this.riding && !this.tower) return new Set(shown.filter((d) => d.picked && this.shape(d.kind)));
+    if (!this.tower && this.map.getZoom() < MODEL_ZOOM) return new Set();
+    const c = this.tower ? { lng: this.tower.lon, lat: this.tower.lat } : this.map.getCenter();
     const far = (d: Shown) => Math.hypot((d.at[0] - c.lng) * Math.cos(c.lat * RAD), d.at[1] - c.lat);
     return new Set(shown.filter((d) => far(d) < 0.8).sort((a, b) => far(a) - far(b)).slice(0, MODELS_AT_ONCE).filter((d) => this.shape(d.kind)));
   }
@@ -631,10 +1087,10 @@ export class MapView {
       const parts = this.shapes.get(kind);
       const data = list.filter((d) => d.kind === kind);
       if (!parts || !data.length) return [];
-      const layer = (part: string, colour: (d: Shown) => Color) => new SimpleMeshLayer<Shown>({
+      const layer = (part: string, colour: (d: Shown) => Color, only = data) => new SimpleMeshLayer<Shown>({
         id: `near-${part}-${kind}`,
         beforeId: "towns",
-        data,
+        data: only,
         pickable: part !== "disc",
         mesh: parts[part] as never,
         getPosition: (d: Shown) => d.at,
@@ -647,11 +1103,13 @@ export class MapView {
         material: { ambient: 0.55, diffuse: 0.62, shininess: 40, specularColor: [70, 72, 78] },
         ...(part === "disc" ? { parameters: { depthWriteEnabled: false } as never } : {}),
       } as never);
-      const fade = (d: Shown) => 255 * d.alpha;
+      // Old reports fade, but up close a half-clear aircraft shows its insides. The panel tells its age.
+      const fade = (d: Shown) => (d.picked ? 255 : 255 * Math.max(0.6, d.alpha));
       // White body, and the colour that means something on the tail and engines.
       return [
         layer("body", (d) => [255, 255, 255, fade(d)]),
         layer("accent", (d) => [d.colour[0], d.colour[1], d.colour[2], fade(d)]),
+        ...(parts.gear ? [layer("gear", (d) => [255, 255, 255, fade(d)], data.filter((d) => d.mover.report.ground || (d.picked && this.low)))] : []),
         ...(parts.disc ? [layer("disc", () => [255, 255, 255, 60])] : []),
       ];
     });
@@ -661,11 +1119,18 @@ export class MapView {
     const stretch = this.stretch;
     const size = this.planeLength();
     const inSeat = !!this.seated;
+    // Beside the runway the lens is so long that lines and rings would fill the picture.
+    const film = this.view === "runway" || this.view === "tower";
     const me = all.find((d) => d.picked);
     // On a ride the nearest aircraft is often 20 km off. Drawn at true size it would be a dot.
     const grow = (d: Shown): number => {
+      if (this.tower) {
+        // Far aircraft stay large enough to be found, as a controller would with a screen.
+        const [dx, dy] = [(d.at[0] - this.tower.lon) * 111_320 * Math.cos(this.tower.lat * RAD), (d.at[1] - this.tower.lat) * 111_320];
+        return Math.max(d.length, Math.hypot(dx, dy) * 0.013 * (this.watch.fov / 50));
+      }
       if (!this.riding || !me) return Math.max(d.length, size);
-      if (d.picked) return d.length;
+      if (d.picked || film) return d.length;
       const [dx, dy] = [(d.at[0] - me.at[0]) * 111_320 * Math.cos(me.at[1] * RAD), (d.at[1] - me.at[1]) * 111_320];
       return Math.max(d.length, Math.hypot(dx, dy, d.at[2] - me.at[2]) * 0.017);
     };
@@ -697,11 +1162,12 @@ export class MapView {
 
     return [
       ...this.routeLayers(),
+      ...this.wayLayers(me),
       // From far away the lines to the ground are only clutter. Keep the selected one.
       new LineLayer<Shown>({
         id: "stalks",
         ...under,
-        data: far || this.riding ? airborne.filter((d) => d.picked) : airborne,
+        data: film ? [] : far || this.riding ? airborne.filter((d) => d.picked) : airborne,
         getSourcePosition: (d) => [d.at[0], d.at[1], 0],
         getTargetPosition: (d) => d.at,
         getColor: (d) => (d.picked ? colour(pink, 200) : colour(ink, 70 * d.alpha)),
@@ -711,12 +1177,12 @@ export class MapView {
         id: "trails",
         ...under,
         // From a seat, lines in the sky would only be in the way.
-        data: inSeat ? [] : this.trails,
+        data: inSeat || film ? [] : this.trails,
         getPath: (d) => d.path.map(([x, y, z]) => [x, y, z * stretch]),
         getColor: (d) =>
           mine(d.mover)
             ? colour(pink, 255)
-            : colour(heightColour(this.colours, d.mover.report.alt), (far ? 80 : 110) * quiet),
+            : colour(heightColour(this.colours, d.mover.report.alt), (far ? 80 : 110) * quiet * (this.only && !this.only.has(d.mover.report.hex) ? 0.12 : 1)),
         getWidth: (d) => (mine(d.mover) ? 3 : far ? 1 : 1.5),
         widthUnits: "pixels",
         billboard: true,
@@ -725,7 +1191,7 @@ export class MapView {
       new LineLayer<Shown>({
         id: "guess",
         ...under,
-        data: inSeat ? [] : airborne,
+        data: inSeat || film ? [] : airborne,
         getSourcePosition: (d) => {
           const r = d.mover.report;
           return [r.lon, r.lat, (r.alt ?? 0) * stretch];
@@ -737,7 +1203,7 @@ export class MapView {
       new ScatterplotLayer<Shown>({
         id: "halos",
         ...under,
-        data: airborne,
+        data: film ? [] : airborne,
         getPosition: (d) => d.at,
         getRadius: (d) => d.halo,
         radiusUnits: "meters",
@@ -748,15 +1214,25 @@ export class MapView {
         getLineColor: (d) => colour(pink, d.picked ? 230 : 90),
         parameters: { depthWriteEnabled: false },
       }),
-      new SimpleMeshLayer<Shown>({
-        ...planes,
+      new IconLayer<Shown>({
+        ...under,
         id: "darts",
         visible: far,
-        mesh: dartMesh as never,
-        // Arrows lie flat.
-        getOrientation: (d: Shown): [number, number, number] => [0, -d.heading, 0],
-        sizeScale: 0.95,
-        material: { ambient: 0.85, diffuse: 0.35, shininess: 1, specularColor: [0, 0, 0] },
+        // The selected one last, so that it lies on top.
+        data: [...visible].sort((a, b) => Number(a.picked) - Number(b.picked)),
+        pickable: true,
+        iconAtlas: this.icons().atlas as never,
+        iconMapping: this.icons().mapping,
+        getIcon: (d) => `${d.kind}-${d.picked ? "picked" : d.mover.report.ground ? "parked" : d.mover.report.notes ? "odd" : tintOf(d.mover.report.alt)}`,
+        getPosition: (d) => d.at,
+        // Flat on the map, nose along the way it flies.
+        billboard: false,
+        getAngle: (d) => -d.heading,
+        getSize: (d) => iconPx(this.map.getZoom()) * ICON[d.kind] * (d.picked ? 1.45 : 1),
+        getColor: (d) => [255, 255, 255, 255 * d.alpha],
+        alphaCutoff: 0.02,
+        parameters: { depthWriteEnabled: false, depthCompare: "always" } as never,
+        updateTriggers: { getSize: this.map.getZoom() },
       }),
       new SimpleMeshLayer<Shown>({
         ...planes,
@@ -766,7 +1242,131 @@ export class MapView {
         material: { ambient: 0.7 + 0.2 * dark, diffuse: 0.5, shininess: 20, specularColor: [40, 40, 50] },
       }),
       ...this.modelLayers([...near], grow),
+      ...this.towerLayers(),
+      ...this.lampLayers(me),
+      ...this.planeLamps(shown),
     ];
+  }
+
+  /** Control towers that are near enough to be more than a dot. */
+  private towerLayers(): Layer[] {
+    const parts = this.towerParts;
+    if (!parts) {
+      if (!this.towerAsked && (this.riding || this.map.getZoom() > 11)) {
+        this.towerAsked = true;
+        loadModel("tower").then((m) => {
+          this.towerParts = Object.fromEntries(Object.entries(m).map(([k, v]) => [k, deckMesh(v)]));
+          this.dirty = true;
+        }, () => setTimeout(() => (this.towerAsked = false), 5000));
+      }
+      return [];
+    }
+    if (!this.riding && this.map.getZoom() < 11.5) return [];
+    const c = this.map.getCenter();
+    const data = TOWERS.filter((t) => t !== this.tower && Math.hypot((t.lon - c.lng) * Math.cos(c.lat * RAD), t.lat - c.lat) < 0.6);
+    const night = isDark(this.night);
+    return Object.entries(parts).map(([part, mesh]) => new SimpleMeshLayer<Tower>({
+      id: `tower-${part}`, beforeId: "towns", data, mesh: mesh as never,
+      getPosition: (t: Tower) => [t.lon, t.lat, this.groundUnder(t)],
+      getScale: (t: Tower) => {
+        const k = tallOf(t) / MODEL_M;
+        // A short tower is still wide enough for the people in it.
+        return [Math.max(0.7, k), Math.max(0.7, k), k];
+      },
+      // After dark the cab is dim, as controllers need to see out, and the building is lit.
+      getColor: part === "glass" ? (night ? [120, 170, 190] : [255, 255, 255]) : [255, 255, 255],
+      material: part === "glass" && night ? { ambient: 1, diffuse: 0.1, shininess: 1, specularColor: [0, 0, 0] } : { ambient: 0.55, diffuse: 0.6, shininess: 20, specularColor: [50, 50, 55] },
+      updateTriggers: { getPosition: [this.flat, this.terrainDrawn], getColor: night },
+    } as never));
+  }
+  private towerParts: Record<string, object> | null = null;
+  private towerAsked = false;
+
+  /** Runway lights after dark, and the glide path lamps at any time. */
+  private lampLayers(me: Shown | undefined): Layer[] {
+    const zoomed = this.map.getZoom() > 12.5;
+    if (!this.lamps.length || !(this.riding ? this.low : zoomed)) return [];
+    const night = isDark(this.night);
+    const rgb: Record<Colour, RGB> = { white: [255, 244, 222], green: [70, 255, 130], red: [255, 60, 48], blue: [60, 120, 255] };
+    // One height for the whole airport. It is flat enough, and asking for each lamp would be slow.
+    const c = this.map.getCenter();
+    const [lon, lat] = me ? me.at : [c.lng, c.lat];
+    const off = (e: End) => Math.hypot((e.from[0] - lon) * Math.cos(lat * RAD), e.from[1] - lat);
+    const first = this.ends.length ? this.ends.reduce((a, b) => (off(b) < off(a) ? b : a)) : null;
+    if (first) this.lampsUp = this.groundUnder({ lon: first.from[0], lat: first.from[1] }) + 1;
+    // From far away hundreds of lamps share a few dots of the screen, and would add up to a white bar.
+    const eye = me ? Math.hypot(off(first ?? this.ends[0]) * 111_320, me.at[2]) : 2500;
+    const k = Math.round(12 * Math.min(1, Math.max(0.17, 1300 / eye))) / 12;
+    const dots = (id: string, data: Light[], metres: number, least: number, most: number, alpha: number) => new ScatterplotLayer<Light>({
+      id, beforeId: "towns", data, getPosition: (d: Light) => [d.at[0], d.at[1], this.lampsUp], billboard: true, stroked: false,
+      getRadius: (d: Light) => (d.strong ? metres * 1.5 : metres), radiusUnits: "meters", radiusMinPixels: least, radiusMaxPixels: most,
+      getFillColor: (d: Light) => [...rgb[d.colour], alpha] as Color, updateTriggers: { getPosition: this.lampsUp, getFillColor: alpha },
+      // Half of each dot would be under the ground, so the ground must not hide it.
+      parameters: { depthWriteEnabled: false, depthCompare: "always", ...(night ? { blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one" } : {}) } as never,
+    } as never);
+    // By day only the bright ones can be seen: the way in and the start of the runway.
+    const dayLamps = this.riding && k > 0.3 ? [dots("lamps-day", this.lamps.filter((l) => l.strong), 0.5, 0.7, 3, 230)] : [];
+    const out: Layer[] = night ? [dots("lamp-glow", this.lamps, 1.9, 0.7, 9, 34 * k * k), dots("lamps-runway", this.lamps, 0.36, 0.5, 2.6, 235 * k ** 1.7)] : dayLamps;
+    if (night) out.push(dots("taxi-glow", this.taxi, 1.1, 0.5, 6, 30 * k * k), dots("taxi-lamps", this.taxi, 0.25, 0.42, 2.2, 190 * k ** 1.4));
+    if (me) {
+      const glide = this.ends.flatMap((e) => {
+        const spots = glideLamps(e);
+        const [dx, dy] = [(me.at[0] - spots[0][0]) * 111_320 * Math.cos(me.at[1] * RAD), (me.at[1] - spots[0][1]) * 111_320];
+        // They shine only towards arriving pilots.
+        const back = -(dx * e.along[0] * 111_320 * Math.cos(me.at[1] * RAD) + dy * e.along[1] * 111_320);
+        const far = Math.hypot(dx, dy);
+        if (far > 14_000 || back < far * 0.94) return [];
+        return glideColours(Math.atan2(me.at[2] - this.lampsUp, far) / RAD).map((colour, i): Light => ({ at: spots[i], colour, strong: true }));
+      });
+      if (glide.length) out.push(dots("glide-glow", glide, 2.6, 1.8, 9, night ? 60 : 70), dots("glide", glide, 0.7, 0.9, 3.4, 255));
+    }
+    return out;
+  }
+
+  /** Other aircraft after dark, seen from a seat or a tower: a red wing tip, a green one and a white tail. */
+  private planeLamps(shown: Shown[]): Layer[] {
+    if (!this.riding || !isDark(this.night)) return [];
+    const eye = this.map.getCenter();
+    const data = shown.filter((d) => !d.picked && Math.hypot(d.at[0] - eye.lng, d.at[1] - eye.lat) < 0.5).flatMap((d) => {
+      const [ahead, side] = [arrow(d.heading, 0), arrow(d.heading + 90, 0)];
+      const east = 111_320 * Math.cos(d.at[1] * RAD);
+      const at = (a: number, s: number): [number, number, number] => [d.at[0] + (ahead[0] * a + side[0] * s) / east, d.at[1] + (ahead[1] * a + side[1] * s) / 111_320, d.at[2] + 1];
+      const half = d.length / 2;
+      const lamp = (where: [number, number, number], colour: Color) => ({ at: where, colour });
+      return [lamp(at(0, -half), [255, 60, 48, 255]), lamp(at(0, half), [70, 255, 130, 255]), lamp(at(-half, 0), [255, 250, 240, 255])];
+    });
+    type Lamp = (typeof data)[number];
+    return [new ScatterplotLayer<Lamp>({
+      id: "plane-lamps", beforeId: "towns", data, billboard: true, stroked: false, getPosition: (d: Lamp) => d.at,
+      getFillColor: (d: Lamp) => d.colour, getRadius: 0.5, radiusUnits: "meters", radiusMinPixels: 1.5, radiusMaxPixels: 4,
+    } as never)];
+  }
+
+  private icons(): Sheet {
+    const key = String(isDark(this.photo && this.photo !== "low" ? 1 : this.night));
+    if (!this.sheet || this.sheetFor !== key) {
+      this.sheet = drawSheet(this.colours, key === "true");
+      this.sheetFor = key;
+    }
+    return this.sheet;
+  }
+
+  /** The probable way of the selected aircraft: from where it left, and on to where it goes. */
+  private wayLayers(me: Shown | undefined): Layer[] {
+    const trip = me && !this.riding && !me.mover.report.ground ? this.tripOf(me.mover) : null;
+    if (!me || !trip) return [];
+    const here = { lon: me.at[0], lat: me.at[1] };
+    const up = me.at[2];
+    const line = (id: string, stop: Trip["to"], alpha: number) => {
+      const points = arc(here, { lat: stop[2], lon: stop[3] });
+      // Down to the ground at the far end, as a flight is.
+      const path = points.map(([x, y], i): [number, number, number] => [x, y, up * (1 - (i / (points.length - 1)) ** 4)]);
+      return new PathLayer<{ path: [number, number, number][] }>({
+        id, beforeId: "towns", data: [{ path }], getPath: (d: { path: [number, number, number][] }) => d.path, getWidth: 2, widthUnits: "pixels", billboard: true,
+        getColor: [...this.colours.picked, alpha] as Color, parameters: { depthWriteEnabled: false, depthCompare: "always" } as never,
+      } as never);
+    };
+    return [line("way-back", trip.from, 60), line("way-on", trip.to, 150)];
   }
 
   /** Thousands of thin, see-through lines. Where many overlap, an air route appears. */
@@ -905,7 +1505,9 @@ export class MapView {
     this.camBank += (bank - this.camBank) * (1 - Math.exp(-dt / 1.6));
     const me = axes(this.camHeading, climb, this.camBank);
     const land = this.groundUnder(p);
-    const alt = Math.max(p.alt, land + 3);
+    const { kind, length } = this.about(m);
+    const stand = (STAND[kind] * length) / KINDS[kind].length;
+    const alt = Math.max(m.report.ground ? 0 : p.alt - (this.flat ?? 0), land + stand);
 
     let goal: Shot;
     let tilt = 0;
@@ -913,8 +1515,15 @@ export class MapView {
     if (seat) {
       const { forward, up } = this.inside.gaze;
       const look = toWorld(me, forward);
-      goal = { off: [0, 0, 0], look };
+      // Eyes are a little above the middle of the body, and the pilot sits in the nose.
+      goal = { off: toWorld(me, [0, seat === "cockpit" ? length * 0.44 : 0, 0.7]), look };
       tilt = lean(look, toWorld(me, up));
+    } else if (this.view === "runway" && this.post) {
+      const at = this.post;
+      const away: Vec = [
+        (at.lon - p.lon) * 111_320 * Math.cos(p.lat * RAD), (at.lat - p.lat) * 111_320, this.groundUnder(at) + 5 - alt,
+      ];
+      goal = { off: away, look: scale(unit(away), -1) };
     } else {
       const { metres, side, above } = this.chase;
       const away = arrow(this.camHeading + 180 + side, above);
@@ -923,7 +1532,9 @@ export class MapView {
 
     // On the way there: closer in even steps, turning as we go.
     let k = 1;
-    let fov = seat ? SEAT_FOV[seat] : FOV;
+    // Beside the runway the lens zooms, so that the aircraft always fills a good part of the screen.
+    const post = this.view === "runway" && !!this.post;
+    let fov = seat ? SEAT_FOV[seat] : post ? Math.min(50, Math.max(6.5, (2 * Math.atan((length * 1.5) / size(goal.off))) / RAD)) : FOV;
     if (this.trip) {
       const t = (performance.now() - this.trip.at) / 1000 / TRIP_S;
       if (t >= 1) this.trip = null;
@@ -937,15 +1548,19 @@ export class MapView {
         fov = this.trip.fov + (fov - this.trip.fov) * k;
       }
     }
+    // Aim a little under the aircraft, so that the horizon stays in the picture.
+    if (post) goal = { off: goal.off, look: unit([goal.look[0], goal.look[1], goal.look[2] - Math.hypot(goal.look[0], goal.look[1]) * Math.tan(fov * 0.24 * RAD)]) };
     this.arrived = k;
-    const off: Vec = [goal.off[0], goal.off[1], Math.max(goal.off[2], land + (seat ? 3 : 8) - alt)];
+    const off: Vec = [goal.off[0], goal.off[1], post ? goal.off[2] : Math.max(goal.off[2], land + (seat ? 3 : 8) - alt)];
     this.shot = { off, look: goal.look };
     this.setFrame(fov, seat === "cockpit" ? SPARE : 1, tilt * k);
 
     const east = 111_320 * Math.cos(p.lat * RAD);
     const place = (v: Vec) => ({ ll: new maplibregl.LngLat(p.lon + v[0] / east, p.lat + v[1] / 111_320), alt: alt + v[2] });
     // The map leaves out anything much closer than the point it looks at.
-    const reach = Math.max(size(off), seat ? FAR * k ** 6 : 1);
+    // So near the ground, look at a near point. Otherwise we would look underneath the runway.
+    const above = alt + off[2] - land;
+    const reach = Math.max(size(off), seat ? Math.min(FAR, above * 26) * k ** 6 : 1);
     const from = place(off);
     const to = place([off[0] + goal.look[0] * reach, off[1] + goal.look[1] * reach, off[2] + goal.look[2] * reach]);
     this.map.jumpTo({
@@ -962,7 +1577,13 @@ export class MapView {
     if (Math.abs(now - this.sunChecked) < 30 && this.lights) return;
     this.sunChecked = now;
     // Day or night chosen by hand: a high sun, or none.
-    this.sunAt = this.light === "auto" ? sunArrow(p.lat, p.lon, now) : unit([0.5, -0.45, 0.75]);
+    this.sunAt = this.light === "auto" ? sunArrow(p.lat, p.lon, this.skyTime) : this.light === "day" ? unit([0.5, -0.45, 0.75]) : unit([0.5, -0.45, -0.4]);
+    this.heaven = {
+      colours: skyColours(Math.asin(this.sunAt[2]) / RAD),
+      moon: arrowTo(moonAt(this.skyTime).ra, moonAt(this.skyTime).dec, p.lat, p.lon, this.skyTime),
+      stars: new Float32Array(STARS.flatMap(([, ra, dec, mag]) => [...arrowTo(ra, dec, p.lat, p.lon, this.skyTime), mag])),
+      cloudTop: this.weather.topAt(p.lon, p.lat) ?? 6000,
+    };
     const day = 1 - this.night;
     this.lights = new LightingEffect({
       sky: new AmbientLight({ color: [235, 240, 255], intensity: 0.62 + 0.28 * day }),
@@ -973,16 +1594,74 @@ export class MapView {
     });
   }
 
+  private heaven: Pick<Outside, "colours" | "moon" | "stars" | "cloudTop"> | null = null;
+  readonly city = new CityLights(() => this.nasa.lights, () => (this.dirty = true));
+  private nasa = NASA;
+  readonly outside: OutsideLayer = new OutsideLayer(() => this.around());
+
+  /** Our server does not keep NASA's pictures, so get them from NASA. */
+  askNasa(): void {
+    this.nasa = NASA_DIRECT;
+    const go = () => {
+      // Changing the address of a source while its pieces are on screen makes MapLibre stumble.
+      for (const [id, address] of [["lights", NASA_DIRECT.lights], ["photo-far", NASA_DIRECT.earth]] as const) {
+        const layers = this.map.getStyle().layers;
+        const i = layers.findIndex((l) => l.id === id);
+        if (i < 0) continue;
+        const source = this.map.getStyle().sources[id] as maplibregl.RasterSourceSpecification;
+        this.map.removeLayer(id);
+        this.map.removeSource(id);
+        this.map.addSource(id, { ...source, tiles: [address] });
+        this.map.addLayer(layers[i], layers[i + 1]?.id);
+      }
+      this.setLight(this.light, true);
+    };
+    if (this.ready) go();
+    else this.map.once("style.load", () => setTimeout(go));
+  }
+
+  /** What there is to see from here. Null on the open map, which has its own plain sky. */
+  private around(): Outside | null {
+    if (!this.riding || !this.heaven) return null;
+    const t = this.map.transform;
+    const at = t.getCameraLngLat();
+    const look = arrow(this.map.getBearing(), this.map.getPitch() - 90);
+    if (this.night > 0.3) this.city.near(at.lng, at.lat);
+    const flat = this.flat ?? 0;
+    const east = worldAt(at.lat) / 360;
+    let spare: [number, number, number] = [0, 0, 0];
+    let near = 40_000;
+    for (const a of AIRPORTS) {
+      const [e, n] = [(a.lon - at.lng) * east, (a.lat - at.lat) * 111_320];
+      const far = Math.hypot(e, n);
+      if (far < near) [near, spare] = [far, [e, n, 2300]];
+    }
+    return {
+      ...this.heaven, cloudTop: layerHeight(this.heaven.cloudTop, t.getCameraAltitude() + flat), at: mercator(at.lng, at.lat), world: worldAt(at.lat), alt: t.getCameraAltitude() + flat,
+      land: this.groundUnder({ lat: at.lat, lon: at.lng }) + flat, look,
+      fov: this.map.getVerticalFieldOfView(), aspect: t.width / t.height, shift: [(t.centerOffset.x * 2) / t.width, (-t.centerOffset.y * 2) / t.height],
+      sun: this.sunAt, night: this.night, lights: this.city.sheet, clouds: this.weather.sheet, spare, dots: this.map.getPixelRatio(),
+    };
+  }
+
   private drawSeat(seat: Seat, m: Mover, now: number, ms: number): void {
     const { climb } = pose(m.report, now);
     const me: Axes = axes(this.camHeading, climb, this.camBank);
     const k = this.arrived;
     this.inside.draw({
-      axes: me, sun: this.sunAt, day: 1 - this.night, fov: SEAT_FOV[seat], ms,
+      low: this.lowSun(), axes: me, sun: this.sunAt, day: 1 - this.night, fov: SEAT_FOV[seat], ms,
       opacity: k >= 1 ? 1 : Math.max(0, (k - 0.93) / 0.07),
       colour: this.colours.picked,
       dials: () => this.dials(m, now, climb),
     });
+  }
+
+  /** Colour and strength of sunlight that comes in flat through the windows. */
+  private lowSun(): Vec {
+    const h = Math.asin(this.sunAt[2]) / RAD;
+    const strong = Math.max(0, Math.min(1, (h + 1.5) / 3)) * Math.max(0, Math.min(1, (22 - h) / 16));
+    const red = Math.max(0, Math.min(1, (12 - h) / 12));
+    return [1.25 * strong, (0.95 - 0.42 * red) * strong, (0.75 - 0.6 * red) * strong];
   }
 
   private dials(m: Mover, now: number, climb: number): Dials {
@@ -998,8 +1677,8 @@ export class MapView {
     }
     return {
       callsign: r.callsign ?? r.hex, type: [r.type, r.reg].filter(Boolean).join(", ") || "Type not reported",
-      shape: KINDS[kindOf(r.type)].name, speed: r.speed, alt: r.alt === undefined ? undefined : p.alt,
-      vrate: r.vrate, heading: r.track, climb, bank: this.camBank, age: now - r.t, ring: this.ringOf(m, now), near,
+      way: this.tripOf(m), shape: KINDS[kindOf(r.type)].name, speed: r.speed, alt: r.alt === undefined ? undefined : p.alt,
+      vrate: r.vrate, heading: r.track, setAlt: r.set_alt, setHeading: r.set_heading, climb, bank: this.camBank, age: now - r.t, ring: this.ringOf(m, now), near,
     };
   }
 }

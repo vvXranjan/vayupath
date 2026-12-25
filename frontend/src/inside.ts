@@ -4,7 +4,7 @@
  */
 
 import { add, type Axes, cross, scale, toBody, unit, type Vec, arrow } from "./attitude";
-import { type Dials, drawFacts, drawFlight, drawNear, SCREEN } from "./dials";
+import { type Dials, drawFacts, drawFlight, drawNear, drawSet, SCREEN } from "./dials";
 import { type Kind, loadModel, type Mesh, type Model } from "./models";
 
 export type Seat = "window" | "cockpit";
@@ -21,6 +21,20 @@ const TIP: Record<Kind, Vec> = {
   narrow: [17.7, -3.6, 1.35], wide: [32.0, -6.2, 2.7], prop: [13.45, 1.4, 1.8], bizjet: [9.0, -2.9, 0.1], heli: [1.28, -5.7, 0.8],
 };
 
+/** Eyes of someone on the spare seat, in the middle and behind both pilots: right, ahead, up. */
+const BEHIND: Vec = [0.53, -0.38, 0.13];
+
+/** Distance between windows, between rows of seats, and where the floor is, in metres. */
+const [BAY, ROW, FLOOR] = [0.533, 0.84, -1.13];
+/** The model's cabin runs from the window to its middle, this far in. */
+const HALF = 1.76;
+/** How far each column of seats is from the viewer's window. */
+const SEATS: Record<Kind, number[]> = {
+  narrow: [0.4, 0.9, 1.4, 2.12, 2.62, 3.12],
+  wide: [0.4, 0.9, 1.4, 2.24, 2.74, 3.24, 4.08, 4.58, 5.08],
+  prop: [0.38, 0.86, 1.62, 2.1], bizjet: [0.42, 1.46], heli: [0.42, 1.3],
+};
+
 const MESH_VS = `#version 300 es
 layout(location=0) in vec3 position; layout(location=1) in vec3 normal; layout(location=2) in vec3 colour;
 uniform mat4 view; uniform vec3 offset; uniform vec3 flip;
@@ -33,22 +47,37 @@ void main() {
 const MESH_FS = `#version 300 es
 precision highp float;
 in vec3 vNormal; in vec3 vColour; in vec3 vAt;
-uniform vec3 eye; uniform vec3 sun; uniform vec3 up; uniform vec3 tint; uniform float day; uniform float room; uniform float alpha;
+uniform vec3 eye; uniform vec3 sun; uniform vec3 up; uniform vec3 tint; uniform float day; uniform float room; uniform float alpha; uniform vec2 glow; uniform vec3 low; uniform float dim; uniform float deck;
 uniform sampler2D screen; uniform float hasScreen; uniform vec4 box;
 out vec4 result;
 void main() {
   if (hasScreen > 0.5) {
     vec2 uv = vec2((vAt.x - box.x) / box.z, 1.0 - (vAt.z - box.y) / box.w);
-    result = vec4(texture(screen, uv).rgb * mix(0.82, 1.0, day), 1.0) * alpha;
+    result = vec4(texture(screen, uv).rgb * mix(0.92, 1.0, day), 1.0) * alpha;
     return;
   }
   vec3 n = normalize(vNormal);
   vec3 look = normalize(eye - vAt);
   vec3 c;
   if (room > 0.5) {
-    // Soft daylight indoors. After dark, a dim warm cabin.
-    float soft = 0.86 + 0.14 * dot(n, normalize(vec3(-0.3, 0.2, 0.9)));
-    c = vColour * soft * mix(vec3(0.31, 0.29, 0.34), vec3(1.0, 1.0, 1.02), day);
+    if (room > 1.5) { result = vec4(vColour * mix(1.05, 0.5, day) * mix(1.0, 0.82, 1.0 - deck), 1.0) * alpha; return; }
+    // Daylight comes from the windows on the viewer's side, lamplight from above.
+    // Both weaken further in. After dark only the dim lamps are left.
+    float fall = 1.0 / (1.0 + 0.10 * dot(vAt - eye, vAt - eye));
+    float fromSide = 0.5 + 0.5 * dot(n, normalize(vec3(glow, 0.35)));
+    float fromTop = 0.5 + 0.5 * n.z;
+    vec3 daylight = vec3(0.98, 1.0, 1.04) * (0.80 + 0.30 * fromSide + 0.20 * fromTop) * (0.84 + 0.16 * fall);
+    vec3 lamps = vec3(0.46, 0.41, 0.42) * (0.45 + 0.55 * fromTop) * dim;
+    // After dark the screens light the faces of the panel and the seats a little.
+    float fromScreens = max(dot(n, normalize(vec3(0.53, 0.70, -0.38) - vAt)), 0.0) / (0.5 + 6.0 * dot(vAt - vec3(0.53, 0.70, -0.38), vAt - vec3(0.53, 0.70, -0.38)));
+    lamps += deck * vec3(0.10, 0.13, 0.20) * fromScreens;
+    c = vColour * mix(lamps, daylight, day);
+    // A low sun paints the room orange, on the sides it can reach.
+    float reach = smoothstep(0.05, 0.5, dot(normalize(vec3(glow, 0.0)), sun)) ;
+    float face = max(dot(n, sun), 0.0) * (0.65 + 0.35 * smoothstep(-0.3, 0.5, n.z)) + 0.26;
+    c += vColour * low * face * reach;
+    float shine = pow(max(dot(reflect(-look, n), normalize(vec3(glow, 0.5))), 0.0), 24.0);
+    c += shine * 0.10 * mix(0.25, 1.0, day);
   } else {
     float sky = 0.5 + 0.5 * dot(n, up);
     vec3 fill = mix(vec3(0.10, 0.12, 0.19), mix(vec3(0.36, 0.38, 0.40), vec3(0.50, 0.55, 0.61), sky), day);
@@ -99,6 +128,8 @@ function camera(eye: Vec, forward: Vec, up: Vec, fov: number, aspect: number): F
 
 export interface Scene {
   axes: Axes;
+  /** Light of a low sun: orange around sunrise and sunset, otherwise nothing. */
+  low: Vec;
   /** Arrow to the sun in the world, and 1 for day or 0 for night. */
   sun: Vec;
   day: number;
@@ -117,6 +148,8 @@ export class Inside {
   /** Where the viewer looks: degrees right of the nose, and above level. */
   yaw = 0;
   tip = 0;
+  /** In the cockpit: on the spare seat behind both pilots, or in the left pilot's seat. */
+  behind = true;
   /** Metres from the eye to the window. */
   gap = 0.5;
   kind: Kind = "narrow";
@@ -157,20 +190,24 @@ export class Inside {
   centre(): void {
     // On a tall screen, sit back a little so the window frame is in view.
     this.gap = innerWidth < innerHeight ? 0.72 : 0.5;
-    [this.yaw, this.tip] = this.seat === "window" ? [this.side * AHEAD, -8] : [0, -9];
+    [this.yaw, this.tip] = this.seat === "window" ? [this.side * AHEAD, -8] : [0, this.behind ? -9 : -7];
   }
 
   swap(): void {
+    if (this.seat === "cockpit") {
+      this.behind = !this.behind;
+      return this.centre();
+    }
     this.side = this.side === 1 ? -1 : 1;
     this.yaw = -this.yaw;
   }
 
   look(right: number, up: number): void {
-    const [a, b] = this.seat === "window" ? [18, 150] : [-100, 78];
+    const [a, b] = this.seat === "window" ? [-20, 160] : [-105, 115];
     const yaw = this.yaw + right;
     this.yaw = this.seat === "window" && this.side === -1
       ? Math.min(-a, Math.max(-b, yaw)) : Math.min(b, Math.max(a, yaw));
-    this.tip = Math.min(35, Math.max(-52, this.tip + up));
+    this.tip = Math.min(this.seat === "cockpit" ? 60 : 40, Math.max(-52, this.tip + up));
   }
 
   leanIn(times: number): void {
@@ -209,7 +246,7 @@ export class Inside {
 
     const { forward, up } = this.gaze;
     const window = this.seat === "window";
-    const eye: Vec = window ? [-this.gap * this.side, -this.gap / Math.tan((AHEAD * Math.PI) / 180), 0.05] : [0, 0, 0];
+    const eye: Vec = window ? [-this.gap * this.side, -this.gap / Math.tan((AHEAD * Math.PI) / 180), 0.05] : this.behind ? BEHIND : [0, 0, 0];
     const view = camera(eye, forward, up, s.fov, w / h);
     gl.viewport(0, 0, w, h);
     gl.clearColor(0, 0, 0, 0);
@@ -221,6 +258,9 @@ export class Inside {
     gl.uniform3fv(this.u("up"), toBody(s.axes, [0, 0, 1]));
     gl.uniform1f(this.u("day"), s.day);
     gl.uniform1f(this.u("hasScreen"), 0);
+    gl.uniform3fv(this.u("low"), s.low);
+    gl.uniform1f(this.u("dim"), window ? 0.55 : 0.2);
+    gl.uniform1f(this.u("deck"), window ? 0 : 1);
 
     if (window && plane) {
       const [x, y, z] = WINDOW[this.kind];
@@ -248,14 +288,55 @@ export class Inside {
       gl.useProgram(this.mesh);
     }
 
-    gl.uniform1f(this.u("room"), 1);
     gl.uniform1f(this.u("alpha"), 1);
-    gl.uniform3f(this.u("offset"), 0, 0, 0);
-    gl.uniform3f(this.u("flip"), window ? this.side : 1, 1, 1);
-    gl.bindVertexArray(room.body.vao);
-    gl.drawElements(gl.TRIANGLES, room.body.count, gl.UNSIGNED_INT, 0);
-    if (!window) this.screens(gl, room, s);
+    gl.uniform1f(this.u("room"), 1);
+    if (window) this.cabin(gl, room);
+    else {
+      gl.uniform2f(this.u("glow"), 0, 1);
+      this.put(gl, room.body, [0, 0, 0], [1, 1, 1]);
+      this.put(gl, room.seat, [1.06, 0, 0], [1, 1, 1]);
+      // Our own seat would be in the way when we sit in it.
+      if (this.behind) this.put(gl, room.seat, [0, 0, 0], [1, 1, 1]);
+      gl.uniform1f(this.u("room"), 2);
+      this.put(gl, room.lit, [0, 0, 0], [1, 1, 1]);
+      this.screens(gl, room, s);
+    }
     gl.bindVertexArray(null);
+  }
+
+  private put(gl: WebGL2RenderingContext, part: Part | undefined, offset: Vec, flip: Vec): void {
+    if (!part) return;
+    gl.uniform3fv(this.u("offset"), offset);
+    gl.uniform3fv(this.u("flip"), flip);
+    gl.bindVertexArray(part.vao);
+    gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_INT, 0);
+  }
+
+  /** The whole cabin, from one window section and one seat. x runs outwards on the viewer's side. */
+  private cabin(gl: WebGL2RenderingContext, room: Loaded): void {
+    const s = this.side;
+    const width = WINDOW[this.kind][0] * 2;
+    gl.uniform2f(this.u("glow"), s, 0);
+    // Both walls. The far one is the same section, turned round.
+    for (const pass of [1, 2]) {
+      gl.uniform1f(this.u("room"), pass);
+      const part = pass === 1 ? room.bay : room.glow;
+      for (let k = -8; k <= 10; k++) {
+        this.put(gl, part, [0, k * BAY, 0], [s, 1, 1]);
+        this.put(gl, part, [-width * s, k * BAY, 0], [-s, 1, 1]);
+      }
+    }
+    gl.uniform1f(this.u("room"), 1);
+    const gap = width - 2 * HALF;
+    if (gap > 0) for (let k = -8; k <= 10; k++) this.put(gl, room.mid, [(-width / 2) * s, k * BAY, 0], [gap * 1.02, 1, 1]);
+    this.put(gl, room.body, [0, 0, 0], [(s * width) / (2 * HALF), 1, 1]);
+    for (let row = -4; row <= 6; row++) {
+      for (const x of SEATS[this.kind]) {
+        // The viewer's own seat is left out, or its headrest would be in the way.
+        if (row === 0 && x === SEATS[this.kind][0]) continue;
+        this.put(gl, room.seat, [-x * s, row * ROW - 0.3, FLOOR], [s, 1, 1]);
+      }
+    }
   }
 
   private lamps(gl: WebGL2RenderingContext, view: Float32Array, offset: Vec, s: Scene, h: number): void {
@@ -283,7 +364,7 @@ export class Inside {
     if (s.ms - this.drawnAt > 200) {
       this.drawnAt = s.ms;
       const d = s.dials();
-      [drawFlight, drawNear, drawFacts].forEach((draw, i) => {
+      [drawFlight, drawNear, drawFacts, drawSet].forEach((draw, i) => {
         const page = this.pages[i];
         draw(page.canvas.getContext("2d")!, d);
         gl.bindTexture(gl.TEXTURE_2D, page.texture);
@@ -292,7 +373,7 @@ export class Inside {
       });
     }
     gl.uniform1f(this.u("hasScreen"), 1);
-    [0, 1, 2, 1, 0].forEach((page, i) => {
+    [0, 1, 2, 1, 0, 3].forEach((page, i) => {
       const part = room[`screen${i}`];
       if (!part) return;
       gl.bindTexture(gl.TEXTURE_2D, this.pages[page].texture);
@@ -349,9 +430,10 @@ export class Inside {
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = SCREEN;
+      canvas.width = i === 3 ? SCREEN * 2 : SCREEN;
+      canvas.height = i === 3 ? 48 : SCREEN;
       const texture = gl.createTexture()!;
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);

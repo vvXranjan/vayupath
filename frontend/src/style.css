@@ -45,13 +45,20 @@ p, h1, ul, dl, dd { margin: 0; }
 body.riding #map .maplibregl-canvas { touch-action: none; }
 body > .maplibregl-control-container { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: visible; }
 body.seated { background: #1a1e27; }
+body.seated :is(#list, #legend, #check, #paths-box, #filter-box, #whole-box) { display: none; }
+/* Nobody has touched anything for a while: only the view is left. The credits always stay. */
+#block, #tools, #strip { transition: opacity 0.35s; }
+body.resting.seated :is(#block, #tools), body.resting.in-cockpit #strip { opacity: 0; transition: opacity 1.4s; }
+@media (prefers-reduced-motion: reduce) { #block, #tools, #strip, body.resting.seated :is(#block, #tools), body.resting.in-cockpit #strip { transition: none; } }
+/* Neither is of use while riding along */
+body.riding #places { display: none; }
 #seat { display: flex; align-items: stretch; background: var(--paper); border: 1.5px solid var(--rule); font-size: 13px; }
 #seat p { padding: 0 12px; min-height: 36px; display: flex; align-items: center; color: var(--soft); }
 #seat button { min-height: 36px; border-left: 1px solid var(--rule); }
 body:not(.photo) #credit-photo { display: none; }
 body.riding :is(#key, .wide) { display: none; }
 /* From a seat the view comes first. The panels keep what matters: who it is, and how sure we are. */
-body.seated :is(#find, #ring, #odd, #tour-start, #region) { display: none; }
+body.seated :is(#find, #ring, #odd, #whole, #tour-start, #region) { display: none; }
 body.seated #strip dd.small { display: none; }
 body.seated #strip { grid-template-columns: auto repeat(5, auto) 1fr 44px; width: max-content; max-width: calc(100vw - 32px); }
 body.seated #strip > div { padding: 6px 14px; }
@@ -71,11 +78,12 @@ a { color: inherit; }
 }
 h1 { font-size: 26px; line-height: 1.1; letter-spacing: -0.01em; }
 #region { font-size: 14px; color: var(--soft); padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
-#status { font-size: 14px; font-weight: 700; margin-top: 10px; line-height: 1.4; }
+#clock { font-size: 14px; margin-top: 10px; color: var(--ink); font-variant-numeric: tabular-nums; }
+#status { font-size: 14px; font-weight: 700; margin-top: 4px; line-height: 1.4; }
 #status[data-state="stale"], #status[data-state="demo"] { color: var(--warn); }
 #status[data-state="down"] { color: var(--bad); }
 #age { font-size: 13px; color: var(--soft); line-height: 1.45; min-height: 1.45em; }
-#ring, #odd, #tour-start {
+#ring, #odd, #whole, #tour-start {
   display: block;
   font: inherit; font-size: 13px; color: var(--magenta); background: none; border: 0; padding: 4px 0;
   text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
@@ -107,25 +115,27 @@ h1 { font-size: 26px; line-height: 1.1; letter-spacing: -0.01em; }
 #tools button:first-child, .pick button:first-child { border-left: 0; }
 :is(#tools, .pick) button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--hover); }
 :is(#tools, .pick) button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+#tools #places { order: 1; }
+#tools #seat { order: 2; }
 #tools button:disabled { color: var(--faint); cursor: not-allowed; }
 #light { min-width: 108px; }
 .pick { display: flex; border: 1px solid var(--rule); margin: 8px 0; }
 .pick button { flex: 1; min-height: 36px; font-size: 13px; padding: 0 6px; }
 .hint { color: var(--soft); font-size: 12px; margin-top: 8px; }
-#legend, #check, #list, #paths-box {
-  position: absolute; top: calc(max(16px, env(safe-area-inset-top)) + 106px); right: 16px; width: 300px;
+#legend, #check, #list, #paths-box, #filter-box, #whole-box {
+  position: absolute; top: calc(max(16px, env(safe-area-inset-top)) + 20px + var(--tools, 160px)); right: 16px; width: 300px;
   background: var(--paper); border: 1px solid var(--rule); padding: 10px 12px; font-size: 13px; line-height: 1.5;
 }
 
-#check h2, #list h2, #paths-box h2 { font-size: 16px; margin: 0 0 4px; }
-#check table { width: 100%; border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
-#check th { font-weight: 400; color: var(--soft); text-align: left; }
-#check td, #check th { padding: 4px 0; border-bottom: 1px solid var(--hair); }
-#check :is(td, th):not(:first-child) { text-align: right; padding-left: 8px; }
+#check h2, #list h2, #paths-box h2, #filter-box h2, #whole-box h2 { font-size: 16px; margin: 0 0 4px; }
+#check table, #whole-box table { width: 100%; border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+#check th, #whole-box th { font-weight: 400; color: var(--soft); text-align: left; }
+#check td, #check th, #whole-box th { padding: 4px 0; border-bottom: 1px solid var(--hair); }
+#check :is(td, th):not(:first-child), #whole-box :is(td, th):not(:first-child) { text-align: right; padding-left: 8px; }
 #check tr:last-child td { font-weight: 700; border-bottom: 0; }
 #check p + p { margin-top: 6px; }
 
-#list { max-height: calc(100vh - 330px); overflow: auto; }
+#list { max-height: calc(100vh - 370px); overflow: auto; }
 #list ul { list-style: none; padding: 0; margin: 8px 0; }
 #list li button {
   width: 100%; font: inherit; font-size: 13.5px; text-align: left; color: var(--ink); background: none; cursor: pointer;
@@ -138,34 +148,103 @@ h1 { font-size: 26px; line-height: 1.1; letter-spacing: -0.01em; }
 .plain:disabled { color: var(--faint); cursor: not-allowed; }
 #strip .note { display: block; font-weight: 700; color: var(--warn); }
 
+/* What stands out just now */
+#block { z-index: 3; }
+#now {
+  position: absolute; left: 16px; top: calc(max(16px, env(safe-area-inset-top)) + 10px + var(--block, 240px)); width: 288px;
+  max-height: calc(100vh - var(--block, 240px) - 62px - var(--foot, 28px)); overflow: auto; background: var(--paper); border: 1.5px solid var(--rule);
+}
+#now h2 { font-size: 15px; margin: 0; position: sticky; top: 0; background: var(--paper); }
+#now h2 button { width: 100%; font: inherit; color: var(--ink); background: none; border: 0; padding: 10px 14px; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
+#now h2 button::after { content: ""; width: 8px; height: 8px; border: solid var(--ink); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+#now h2 button[aria-expanded="true"]::after { transform: translateY(2px) rotate(-135deg); }
+#now ul { list-style: none; padding: 0 14px 8px; }
+#now li button {
+  width: 100%; font: inherit; font-size: 13.5px; line-height: 1.4; text-align: left; color: var(--ink); background: none; cursor: pointer;
+  border: 0; border-top: 1px solid var(--hair); padding: 7px 0; display: grid; grid-template-columns: 1fr auto; gap: 0 10px;
+}
+#now li.kept { display: flex; }
+#now li.kept button + button { width: 36px; flex: none; display: block; text-align: center; font-size: 18px; color: var(--soft); }
+#now li button:hover { background: var(--hover); }
+#now li small { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); }
+#now li span { color: var(--soft); }
+#now li.head { font-size: 13px; font-weight: 700; padding: 10px 0 5px; border-top: 1px solid var(--rule); }
+body.riding #now { display: none; }
+body.picked #now { max-height: max(90px, calc(100vh - var(--block, 240px) - 290px - var(--foot, 28px))); }
+@media (max-width: 1000px), (max-height: 620px) { #now { display: none; } }
+
+/* The name of what the mouse points at */
+#tip {
+  position: absolute; z-index: 4; pointer-events: none; background: var(--ink); color: var(--on-ink); padding: 6px 10px; font-size: 13px; line-height: 1.4;
+  max-width: 260px; transform: translate(14px, 14px);
+}
+#tip b { display: block; font-size: 14.5px; }
+
+#filter-box label { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; margin-top: 6px; }
+#filter-box select { font: inherit; min-width: 0; min-height: 36px; color: var(--ink); background: var(--field); border: 1px solid var(--rule); border-radius: 0; padding: 0 6px; }
+#f-count { margin-top: 10px; font-weight: 700; }
+
+/* Where it is probably going */
+#strip .way-row { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--rule); display: grid; grid-template-columns: auto minmax(60px, 1fr) auto; gap: 4px 14px; align-items: center; font-size: 15px; }
+#strip .way-row b { font-weight: 700; }
+#strip .way-row .bar { height: 2px; background: var(--hair); position: relative; }
+#strip .way-row .bar i { position: absolute; left: 0; top: 0; height: 2px; background: var(--magenta); }
+#strip .way-row .bar i::after { content: ""; position: absolute; right: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--magenta); }
+#strip .way-row small { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); }
+#strip #keep { grid-area: auto; border: 1px solid var(--rule); font-size: 13px; padding: 6px 10px; }
+#strip .sure { display: flex; gap: 14px; justify-content: space-between; align-items: center; }
+body.seated #strip #keep { display: none; }
+
+/* From a seat the details stand at the left, so that the instruments stay in view. */
+@media (min-width: 761px) {
+  body.seated #strip, body.seated.replay #strip {
+    left: 16px; bottom: auto; top: calc(max(16px, env(safe-area-inset-top)) + 10px + var(--block, 110px)); transform: none; width: 288px; max-width: none;
+    grid-template-columns: 1fr 44px; border-left-width: 8px;
+  }
+  body.seated #strip > div { border-left: 0; }
+  body.seated #strip :is(.alt, .fast, .way, .climb, .heard) { display: none; }
+  body.seated #strip button { grid-column: 2; grid-row: 1; }
+  body.seated #strip .way-row:not([hidden]) { display: grid; grid-template-columns: 1fr; font-size: 14px; gap: 4px; padding: 8px 14px; }
+  body.seated #strip .way-row .bar { margin: 4px 6px 4px 0; }
+  body.seated #strip .way-row small { display: none; }
+  body.seated #strip .sure, body.in-cockpit #strip .sure { grid-column: 1 / -1; grid-row: auto; border-top: 1px solid var(--rule) !important; border-left: 0 !important; font-size: 13px; }
+}
+
 /* Replay */
 #tape {
-  position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); width: min(760px, calc(100vw - 32px));
+  position: absolute; left: 50%; bottom: calc(var(--foot, 28px) + 16px); transform: translateX(-50%); width: min(760px, calc(100vw - 32px));
   background: var(--paper); border: 1.5px solid var(--rule); display: flex; align-items: center; gap: 14px; padding: 0 14px 0 0; font-size: 14px;
 }
 #tape button { font: inherit; min-height: 48px; width: 76px; border: 0; border-right: 1px solid var(--rule); background: var(--ink); color: var(--on-ink); cursor: pointer; }
 #tape output { white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 118px; }
 #tape input { flex: 1; min-width: 60px; accent-color: var(--magenta); height: 32px; }
 #tape select { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--rule); padding: 5px; }
-body.replay #strip { bottom: 108px; }
+body.replay #strip { bottom: calc(var(--foot, 28px) + 80px); }
 
 /* Opening tour: a caption like the ones under a printed plate */
-#tour {
-  position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); width: min(620px, calc(100vw - 32px));
+.caption {
+  position: absolute; left: 50%; bottom: calc(var(--foot, 28px) + 32px); transform: translateX(-50%); width: min(620px, calc(100vw - 32px));
   background: var(--paper); border: 1.5px solid var(--rule); border-left: 12px solid var(--magenta);
   display: flex; align-items: stretch; z-index: 4;
 }
-#tour p { flex: 1; padding: 14px 18px; font-size: 18px; line-height: 1.45; min-height: 81px; align-self: center; }
-#tour button { font: inherit; font-size: 14px; color: var(--ink); background: none; border: 0; border-left: 1px solid var(--rule); padding: 0 20px; cursor: pointer; }
-#tour button:hover { background: var(--hover); }
-body.touring :is(#strip, #tools, #find, #tour-start, #legend, #check, #list, #paths-box) { display: none; }
-body.broken :is(#tools, #find, #tour-start, footer) { display: none; }
+.caption p { flex: 1; padding: 14px 18px; font-size: 18px; line-height: 1.45; min-height: 81px; align-self: center; }
+.caption button { font: inherit; font-size: 14px; color: var(--ink); background: none; border: 0; border-left: 1px solid var(--rule); padding: 0 20px; cursor: pointer; }
+.caption button:hover { background: var(--hover); }
+#said {
+  position: absolute; left: 50%; bottom: calc(var(--foot, 28px) + 220px); transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 32px));
+  background: var(--ink); color: var(--on-ink); padding: 10px 16px; font-size: 14px; line-height: 1.45; z-index: 5; pointer-events: none;
+}
+#list li.head { font-weight: 700; padding: 10px 0 5px; border-top: 1px solid var(--rule); }
+#list li.head:first-child { border-top: 0; padding-top: 2px; }
+#list-title { overflow-wrap: anywhere; }
+body.touring :is(#strip, #tools, #find, #whole, #tour-start, #legend, #check, #list, #paths-box, #filter-box, #whole-box, #now, #tip) { display: none; }
+body.broken :is(#now, #whole, #tools, #find, #tour-start, footer) { display: none; }
 #key { display: flex; align-items: center; gap: 6px; }
 #key i { width: 84px; height: 8px; background: var(--key); }
 
 /* Selected aircraft, laid out like a controller's flight progress strip */
 #strip {
-  position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(var(--foot, 28px) + 16px); transform: translateX(-50%);
   width: min(1040px, calc(100vw - 32px)); background: var(--paper); border: 1.5px solid var(--rule);
   border-left: 12px solid var(--magenta); display: grid;
   grid-template-columns: 1.45fr 1.35fr 1.1fr 0.9fr 1fr 1fr 44px;
@@ -203,23 +282,23 @@ body.night .maplibregl-ctrl-attrib-button { filter: invert(1); }
   #find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #tools { top: auto; bottom: calc(66px + env(safe-area-inset-bottom)); left: 8px; right: 8px; align-items: stretch; gap: 0; }
   #tools nav + nav { border-top: 0; }
-  #tools button { flex: 1 1 0; padding: 0 2px; font-size: 12.5px; min-width: 0; }
+  #tools nav { flex: 1 1 auto; }
+  #tools button { flex: 1 1 auto; padding: 0 2px; font-size: 12.5px; min-width: 0; }
+  #tools #light { min-width: 0; }
   #ring { padding: 6px 0; font-size: 12px; }
-  /* One more row of buttons while riding along */
-  body.riding #strip { bottom: calc(204px + env(safe-area-inset-bottom)); }
-  body.riding.replay #strip { bottom: calc(264px + env(safe-area-inset-bottom)); }
-  body.riding #tape { bottom: calc(204px + env(safe-area-inset-bottom)); }
+  body.riding.replay #strip { bottom: calc(136px + var(--tools) + env(safe-area-inset-bottom)); }
   body.seated #strip { width: calc(100vw - 16px); max-width: none; grid-template-columns: repeat(3, 1fr); }
   body.seated #strip > div { padding: 4px 8px; }
   body.seated #strip .call { grid-column: 1 / 2; }
   body.seated #strip :is(.climb, .heard, .way) { display: none; }
   body.seated #strip .fast { border-top: 0; border-left: 1px solid var(--rule); }
   body.seated #strip .sure, body.in-cockpit #strip .sure { grid-column: 1 / -1; grid-row: auto; padding-right: 48px; border-left: 0 !important; }
+  body.seated #strip .way-row { display: none; }
   /* More room to look out */
-  body.riding :is(#find, #ring, #odd, #tour-start, #age) { display: none; }
+  body.riding :is(#find, #ring, #odd, #whole, #tour-start, #age) { display: none; }
   #seat { justify-content: center; border-bottom: 0; order: -1; }
-  #legend, #check, #list, #paths-box { top: auto; bottom: calc(166px + env(safe-area-inset-bottom)); right: 8px; left: 8px; width: auto; }
-  #strip { bottom: calc(166px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); grid-template-columns: repeat(3, 1fr); border-left-width: 8px; }
+  #legend, #check, #list, #paths-box, #filter-box, #whole-box { top: auto; bottom: calc(76px + var(--tools) + env(safe-area-inset-bottom)); right: 8px; left: 8px; width: auto; }
+  #strip { bottom: calc(76px + var(--tools) + env(safe-area-inset-bottom)); width: calc(100vw - 16px); grid-template-columns: repeat(3, 1fr); border-left-width: 8px; }
   #strip > div { padding: 5px 8px; }
   #strip .call { grid-column: 1 / 3; }
   #strip .call dd:first-of-type { font-size: 20px; }
@@ -228,19 +307,24 @@ body.night .maplibregl-ctrl-attrib-button { filter: invert(1); }
   #strip .fast, #strip .way, #strip .heard { border-top: 1px solid var(--rule); }
   #strip .fast { border-left: 0; }
   #strip .climb { display: none; }
+  #strip .way-row { font-size: 13.5px; gap: 2px 8px; }
+  #strip .way-row small { font-size: 11.5px; }
+  #strip #keep { position: static; width: auto; height: auto; min-height: 32px; border: 1px solid var(--rule); }
   #strip .sure { font-size: 12.5px; padding-right: 48px; }
   #strip button { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; border: 0; }
   footer { left: 8px; right: 48px; display: block; font-size: 11px; line-height: 1.5; bottom: max(8px, env(safe-area-inset-bottom)); }
   footer p { width: fit-content; }
   .wide, #key, #paths-box h2, .hint { display: none; }
-  #tour { bottom: calc(66px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); border-left-width: 8px; }
-  #tour p { font-size: 15px; padding: 10px 12px; }
-  #tour button { padding: 0 14px; }
-  body.picked :is(#legend, #check, #list, #paths-box) { display: none; }
-  #tape { bottom: calc(166px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); gap: 8px; padding-right: 8px; font-size: 12.5px; }
+  #said { bottom: calc(90px + var(--tools) + env(safe-area-inset-bottom)); }
+  body.touring #said { bottom: 190px; }
+  .caption { bottom: calc(66px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); border-left-width: 8px; }
+  .caption p { font-size: 15px; padding: 10px 12px; }
+  .caption button { padding: 0 14px; }
+  body.picked :is(#legend, #check, #list, #paths-box, #filter-box, #whole-box) { display: none; }
+  #tape { bottom: calc(76px + var(--tools) + env(safe-area-inset-bottom)); width: calc(100vw - 16px); gap: 8px; padding-right: 8px; font-size: 12.5px; }
   #tape button { width: 58px; }
   #tape output { min-width: 0; }
   #tape label { font-size: 0; }
   #tape select { font-size: 13px; }
-  body.replay :is(#strip, #legend, #check, #list, #paths-box) { bottom: calc(226px + env(safe-area-inset-bottom)); }
+  body.replay :is(#strip, #legend, #check, #list, #paths-box, #filter-box, #whole-box) { bottom: calc(136px + var(--tools) + env(safe-area-inset-bottom)); }
 }

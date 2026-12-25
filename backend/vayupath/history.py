@@ -5,9 +5,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from vayupath.clock import ClockFixer
+from vayupath.flights import Flights
 from vayupath.recorder import read_file
 
 KEEP_HOURS = 24
+ROUTES = Flights()
 COLUMNS = ("t", "lon", "lat", "alt", "speed", "track", "vrate", "ground")
 
 
@@ -41,6 +43,7 @@ def _read(path: Path, hour: int, size: int) -> dict:
             p = planes.setdefault(f.hex, {"fixes": []})
             if f.callsign:
                 p["callsign"] = f.callsign
+                p["route"] = ROUTES.route(f.callsign)
             p["reg"], p["type"] = f.reg or p.get("reg"), f.type or p.get("type")
             if p["fixes"] and f.t <= p["fixes"][-1][0] + 0.5:
                 continue

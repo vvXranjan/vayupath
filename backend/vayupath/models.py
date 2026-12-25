@@ -29,6 +29,9 @@ class Fix(BaseModel):
     vrate: float | None = Field(default=None, allow_inf_nan=False)
     turn: float | None = Field(default=None, allow_inf_nan=False)  # deg/s
     roll: float | None = Field(default=None, allow_inf_nan=False)  # Bank angle, degrees
+    # What the crew has dialled into the autopilot, as sent by the aircraft
+    set_alt: float | None = Field(default=None, allow_inf_nan=False)  # Metres
+    set_heading: float | None = Field(default=None, allow_inf_nan=False)
     squawk: str | None = Field(default=None, pattern=r"^[0-7]{4}$")
     nic: int | None = None
     nac_p: int | None = None

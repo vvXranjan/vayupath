@@ -12,6 +12,7 @@ from vayupath.accuracy import Accuracy, situation
 from vayupath.clock import ClockFixer
 from vayupath.config import Settings
 from vayupath.coverage import Coverage
+from vayupath.flights import Flights
 from vayupath.forecast import Forecaster
 from vayupath.model import Model
 from vayupath.models import Batch, Fix
@@ -65,11 +66,16 @@ def bank_angle(fix: Fix) -> float | None:
     return max(-45.0, min(45.0, degrees(atan(fix.speed * radians(fix.turn) / 9.81))))
 
 
+ROUTES = Flights()
+
+
 def to_row(track: Track) -> dict:
     row = track.fix.model_dump(exclude_none=True, exclude={"roll", "turn", "squawk", "nac_p"})
     row["situation"] = situation(track.fix)
     if (bank := bank_angle(track.fix)) is not None:
         row["bank"] = round(bank, 1)
+    if route := ROUTES.route(track.fix.callsign):
+        row["route"] = route
     if track.path:
         row["path"] = track.path
     if track.notes:

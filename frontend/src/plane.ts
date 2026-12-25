@@ -2,7 +2,7 @@
 
 type V = [number, number, number];
 
-function build(shape: "plane" | "dart") {
+function build() {
   const pos: number[] = [];
   const nor: number[] = [];
 
@@ -33,14 +33,6 @@ function build(shape: "plane" | "dart") {
       }
     }
   };
-  if (shape === "dart") {
-    // A flat arrow for the view from far away. Two tones, so it reads at a dozen pixels.
-    const nose: V = [0, 0.5, 0.06];
-    const notch: V = [0, -0.22, 0.06];
-    tri(nose, notch, [0.36, -0.5, 0]);
-    tri(nose, [-0.36, -0.5, 0], notch);
-    return pack();
-  }
   tube([
     [0.5, 0.002, -0.008], [0.485, 0.02, -0.006], [0.45, 0.038, -0.002], [0.4, 0.05, 0],
     [-0.2, 0.05, 0], [-0.38, 0.03, 0.014], [-0.5, 0.006, 0.026],
@@ -81,5 +73,4 @@ function build(shape: "plane" | "dart") {
   }
 }
 
-export const planeMesh = build("plane");
-export const dartMesh = build("dart");
+export const planeMesh = build();

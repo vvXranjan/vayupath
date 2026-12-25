@@ -33,6 +33,19 @@ describe("predict", () => {
   });
 });
 
+describe("on the ground", () => {
+  const taxi = { ...base, ground: true, alt: 0, vrate: 0, speed: 5 };
+  const gone = (r: typeof base, s: number) => (predict(r, base.t + s).lon - base.lon) * 111_320 * Math.cos((20 * Math.PI) / 180);
+
+  test("a taxiing aircraft is not carried across the grass", () => {
+    expect(gone(taxi, 4)).toBeCloseTo(20, 0);
+    expect(gone(taxi, 200)).toBeCloseTo(40, 0);
+  });
+  test("one rolling fast down a runway is carried further, but not off the end", () => {
+    expect(gone({ ...taxi, speed: 60 }, 200)).toBeCloseTo(1200, -1);
+  });
+});
+
 describe("Mover", () => {
   test("does not jump when a report arrives, then settles on it", () => {
     const m = new Mover(base);

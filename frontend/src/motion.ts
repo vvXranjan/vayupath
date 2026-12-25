@@ -5,6 +5,12 @@ const RAD = Math.PI / 180;
 
 /** Stop guessing after this. The aircraft then holds its place and fades. Tune with real data. */
 export const MAX_GUESS_S = 120;
+/** A taxiing aircraft turns at every corner, so carrying it straight on puts it in the grass. */
+const TAXI_GUESS_S = 8;
+/** Faster than this on the ground it is on a runway, which is straight. In metres a second. */
+const ROLLING = 25;
+const ROLL_GUESS_S = 20;
+
 /** Time constant for closing the gap between the old guess and a new report. */
 const EASE_S = 1.2;
 /** Used only until the server has measured real errors. Always shown as assumed. */
@@ -32,6 +38,9 @@ export interface Report {
   vrate?: number;
   /** Tilt in degrees. Right wing down is positive. */
   bank?: number;
+  /** Height in metres and heading that the crew has set on the autopilot. */
+  set_alt?: number;
+  set_heading?: number;
   nic?: number;
   situation: Situation;
   /**
@@ -39,6 +48,8 @@ export interface Report {
    * to shift along the track, metres to the right, ring size in metres.
    */
   path?: [number, number, number, number][];
+  /** Where this callsign usually flies, stop by stop. Check it with tripNow before showing it. */
+  route?: import("./trip").Stop[];
   /** Plain observations, such as a holding pattern. */
   notes?: string[];
 }
@@ -76,15 +87,20 @@ export function correction(path: NonNullable<Report["path"]>, dt: number): [numb
   return [x0, y0, r0];
 }
 
+/** A descent is only guessed this far. Longer, and a plane we lost far from the runway would sink into the town below. */
+const SINK_GUESS_S = 45;
+
 export function predict(r: Report, now: number): Place {
-  const dt = Math.min(Math.max(0, now - r.t), MAX_GUESS_S);
+  const limit = !r.ground ? MAX_GUESS_S : (r.speed ?? 0) > ROLLING ? ROLL_GUESS_S : TAXI_GUESS_S;
+  const dt = Math.min(Math.max(0, now - r.t), limit);
   let { lat, lon } = r;
   if (r.speed !== undefined && r.track !== undefined) {
     const [along, right] = r.path ? correction(r.path, dt) : [0, 0];
     [lat, lon] = move(lat, lon, r.track, r.speed * dt + along);
     if (right) [lat, lon] = move(lat, lon, r.track + 90, right);
   }
-  return { lat, lon, alt: Math.max(0, (r.alt ?? 0) + (r.vrate ?? 0) * dt) };
+  const climb = r.vrate ?? 0;
+  return { lat, lon, alt: Math.max(0, (r.alt ?? 0) + climb * (climb < 0 ? Math.min(dt, SINK_GUESS_S) : dt)) };
 }
 
 /** Smallest signed turn from a to b, in degrees. */

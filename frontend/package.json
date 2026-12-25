@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "check:arrivals": "vitest run --config check/vitest.config.ts arrivals",
+    "check:complete": "vitest run --config check/vitest.config.ts complete",
+    "check:routes": "vitest run --config check/vitest.config.ts routes",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run src",

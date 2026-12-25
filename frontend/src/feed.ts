@@ -1,6 +1,9 @@
 /** Receives the live stream and keeps every aircraft up to date. */
 
+import type { Search } from "./ask";
 import type { RoutesBody } from "./routes";
+import { seaLevel } from "./sea";
+import type { Stop } from "./trip";
 import { Mover, type Report, type Rings, type Situation } from "./motion";
 
 export interface Meta {
@@ -23,6 +26,7 @@ export interface HourLog {
     callsign?: string;
     reg?: string | null;
     type?: string | null;
+    route?: Stop[] | null;
     fixes: [number, number, number, number | null, number | null, number | null, number | null, 0 | 1][];
   }>;
 }
@@ -122,6 +126,12 @@ export class Feed implements Source {
     }
     for (const row of m.aircraft ?? []) {
       const { trail, ...report } = row;
+      if (report.alt_src === "geo") {
+        // From GPS height to height above the sea, which is what the land on the map uses.
+        const sea = seaLevel(report.lat, report.lon);
+        if (report.alt !== undefined) report.alt -= sea;
+        for (const point of trail ?? []) point[2] -= sea;
+      }
       const known = this.aircraft.get(report.hex);
       if (known && report.t > known.report.t && report.t - known.report.t < m.meta.expire_s) {
         known.update(report, now, TRAIL);
@@ -166,6 +176,18 @@ export class Feed implements Source {
     const res = await fetch(`${this.base}/api/accuracy`);
     if (!res.ok) throw new Error(`Accuracy answered HTTP ${res.status}`);
     return (await res.json()).check.one_ring_for_all.groups;
+  }
+
+  /** Has the server's language model turn a question into a search. Throws a plain reason. */
+  async ask(question: string): Promise<Search> {
+    const res = await fetch(`${this.base}/api/ask`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question }), signal: AbortSignal.timeout(15_000),
+    }).catch(() => {
+      throw new Error("The language model did not answer.");
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new Error(typeof body?.detail === "string" ? body.detail : "The language model did not answer.");
+    return body;
   }
 
   async coverage(): Promise<{ cells: [number, number, number, number][]; hours: number }> {

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 
-const OUTSIDE = /openfreemap|mapterhorn|earthdata|eox/;
+const OUTSIDE = /openfreemap|mapterhorn|earthdata|eox|arcgis|rainviewer/;
 
 /** Opens the page with every outside map host blocked, and collects anything that went wrong. */
 async function open(page: Page, path = "/?debug&notour"): Promise<string[]> {
@@ -289,13 +289,34 @@ test("window seat: the cabin appears, dragging looks around, and the other side 
   expect(await state(page, "view.inside.yaw")).toBeCloseTo(-yaw2, 5);
   // However hard you drag, you cannot look through the wall behind you.
   await state(page, "(() => { for (let i = 0; i < 200; i++) view.inside.look(50, 50); })()");
-  expect(await state(page, "[view.inside.yaw, view.inside.tip]")).toEqual([-18, 35]);
+  expect(await state(page, "[view.inside.yaw, view.inside.tip]")).toEqual([20, 40]);
   await page.mouse.move(500, 420);
   await page.mouse.wheel(0, -5000);
   await expect.poll(() => state(page, "view.inside.gap")).toBeLessThan(0.5);
   await page.keyboard.press("Escape");
   await expect(page.locator("#inside")).toBeHidden();
   expect(await state(page, "[view.riding, view.map.dragPan.isEnabled()]")).toEqual([false, true]);
+  expect(problems).toEqual([]);
+});
+
+test("on the ground: every seat works, nothing covers it, and leaving puts the hills back", async ({ page }) => {
+  const problems = await open(page);
+  await expect(page.locator("#status")).toContainText("aircraft");
+  await page.getByRole("button", { name: "Airports" }).click();
+  await state(page, `feed.receive({ type: "update", now: feed.now(), meta: feed.meta, aircraft: [{
+    ...${first}, hex: "abcdef", callsign: "TAXI1", type: "A20N", ground: true, alt: undefined, vrate: undefined, bank: undefined,
+    path: undefined, notes: [], speed: 5, track: 100, lat: 28.5562, lon: 77.1 }] })`);
+  await state(page, `panel.select("abcdef")`);
+  for (const name of ["Follow", "Window", "Cockpit"]) {
+    await page.getByRole("button", { name }).click();
+    await expect.poll(() => state(page, "!view.trip"), { timeout: 40_000 }).toBe(true);
+    await expect.poll(() => state(page, "view.low && view.flat !== null"), { timeout: 10_000 }).toBe(true);
+    if (name !== "Follow") await expect(page.locator("#list")).toBeHidden();
+    await expect(page.locator("body")).not.toContainText("times taller");
+    expect(await state(page, "Number.isFinite(view.map.getZoom()) && view.map.getPitch() > 30")).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect.poll(() => state(page, "[view.low, view.flat]"), { timeout: 10_000 }).toEqual([false, null]);
   expect(problems).toEqual([]);
 });
 
@@ -373,6 +394,47 @@ test("a model that will not download leaves a working view", async ({ page }) =>
   expect(problems).toEqual([]);
 });
 
+test("airports: the list leads to a view from above, and Satellite can be switched", async ({ page }) => {
+  const problems = await open(page);
+  await expect(page.locator("#status")).toContainText("aircraft");
+  await page.getByRole("button", { name: "Airports" }).click();
+  await expect(page.locator("#list-title")).toHaveText("Airports");
+  await page.locator("#list-rows button", { hasText: "(LKO)" }).click();
+  await expect(page.locator("#list-title")).toContainText("Lucknow");
+  await expect.poll(() => state(page, "view.map.getZoom() > 12 && !view.map.isMoving()"), { timeout: 30_000 }).toBe(true);
+  expect(await state(page, "[view.view, Math.round(view.map.getPitch()), view.satellite]")).toEqual(["top", 0, false]);
+  const c = (await state(page, "view.map.getCenter()")) as { lng: number; lat: number };
+  expect(Math.hypot(c.lng - 80.88, c.lat - 26.76)).toBeLessThan(0.06);
+  await page.getByRole("button", { name: "Satellite" }).click();
+  await expect(page.locator("#credit-photo")).toBeVisible();
+  expect(await state(page, "[view.photo, view.map.getLayoutProperty('photo-map', 'visibility'), view.map.getLayoutProperty('photo-far', 'visibility')]")).toEqual(["map", "visible", "visible"]);
+  // Riding along has its own pictures. Coming back, the choice still stands.
+  await state(page, pick("A20N"));
+  await page.getByRole("button", { name: "Follow" }).click();
+  await expect(page.locator("#places")).toBeHidden();
+  expect(await state(page, "view.photo")).toBe("follow");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "3D", exact: true }).click();
+  expect(await state(page, "view.photo")).toBe("map");
+  await page.getByRole("button", { name: "Satellite" }).click();
+  expect(await state(page, "view.photo")).toBe(false);
+  expect(problems).toEqual([]);
+});
+
+test("a key brings detailed pictures, and a bad key falls back to the open ones", async ({ page }) => {
+  await page.route("**/api/config", (r) => r.fulfill({ json: { arcgis_key: "test-key" } }));
+  await open(page);
+  await expect.poll(() => state(page, "view.sharp"), { timeout: 20_000 }).toBe(true);
+  await expect.poll(() => state(page, "view.map.getSource('photo').tiles?.[0] ?? ''")).toContain("token=test-key");
+  expect(await state(page, "document.querySelector('#credit-ground').textContent")).toBe("Powered by Esri");
+  // Every picture fails here, as with a wrong or used-up key.
+  await page.getByRole("button", { name: "Satellite" }).click();
+  await expect.poll(() => state(page, "view.sharp"), { timeout: 40_000 }).toBe(false);
+  await expect.poll(() => state(page, "view.map.getSource('photo').tiles?.[0] ?? ''")).toContain("eox.at");
+  expect(await state(page, "view.map.getLayoutProperty('photo-map', 'visibility')")).toBe("visible");
+  expect(await state(page, "document.querySelector('#credit-ground').textContent")).toContain("EOxCloudless");
+});
+
 test("phone: the seat row and the details panel do not overlap", async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
   await open(page, "http://127.0.0.1:8099/?debug&notour");
@@ -391,7 +453,7 @@ test("phone: the seat row and the details panel do not overlap", async ({ browse
 
 for (const mode of ["day", "night"]) {
   test(`accessibility check, ${mode}`, async ({ page }) => {
-    await page.addInitScript(`try { localStorage.setItem("vayupath-light", "${mode}") } catch {}`);
+    await page.addInitScript(`try { localStorage.setItem("vayupath-daylight", "${mode}") } catch {}`);
     await open(page);
     await expect(page.locator("#status")).toContainText("aircraft");
     const check = async () => {

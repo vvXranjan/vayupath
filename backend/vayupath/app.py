@@ -8,15 +8,19 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from vayupath import history
+from vayupath.ask import LONGEST, Asker, AskError
 from vayupath.config import Settings
+from vayupath.pictures import LAYERS, Pictures
 from vayupath.routes import Routes
 from vayupath.service import Service
+from vayupath.weather import Clouds
 
 log = logging.getLogger(__name__)
 
@@ -30,11 +34,18 @@ POLICY = "; ".join([
     "img-src 'self' data: blob:",
     "worker-src blob:",
     "connect-src 'self' https://tiles.openfreemap.org https://tiles.mapterhorn.com "
-    "https://gibs.earthdata.nasa.gov https://tiles.maps.eox.at",
+    "https://gibs.earthdata.nasa.gov https://tiles.maps.eox.at "
+    "https://ibasemaps-api.arcgis.com "
+    "https://api.rainviewer.com https://tilecache.rainviewer.com",
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'self'",
 ])  # fmt: skip
+
+
+class Question(BaseModel):
+    # A little more than is allowed, so that too long gets a plain answer and huge gets none.
+    question: str = Field(max_length=LONGEST * 4)
 
 
 class SafeHeaders:
@@ -63,8 +74,23 @@ class SafeHeaders:
         await self.app(scope, receive, add)
 
 
-def create_app(settings: Settings | None = None, service: Service | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None,
+    service: Service | None = None,
+    clouds: Clouds | None = None,
+    asker: Asker | None = None,
+    pictures: Pictures | None = None,
+) -> FastAPI:
     settings = settings or Settings()
+    sky = clouds or (Clouds() if settings.weather else None)
+    gallery = pictures or (Pictures(settings.data_dir / "pictures") if settings.pictures else None)
+    reader = asker or Asker(
+        settings.llm_url,
+        settings.llm_key,
+        settings.llm_model,
+        settings.llm_per_minute,
+        settings.llm_per_day,
+    )
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -79,11 +105,18 @@ def create_app(settings: Settings | None = None, service: Service | None = None)
 
         task.add_done_callback(crashed)
         app.state.task = task
+        if gallery:
+            gallery.warm()
         yield
         task.cancel()
         with contextlib.suppress(asyncio.CancelledError, Exception):
             await task
         await svc.close()
+        await reader.close()
+        if gallery:
+            await gallery.close()
+        if sky:
+            await sky.close()
 
     app = FastAPI(
         title="VayuPath", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
@@ -95,7 +128,12 @@ def create_app(settings: Settings | None = None, service: Service | None = None)
     app.add_middleware(SafeHeaders)
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
     if origins:
-        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET"])
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=origins,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+        )
 
     @app.get("/api/stream")
     async def stream(request: Request) -> StreamingResponse:
@@ -106,6 +144,51 @@ def create_app(settings: Settings | None = None, service: Service | None = None)
             svc.stream(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/api/config")
+    async def page_config() -> dict:
+        """What the page may know. Never add a secret here."""
+        return {
+            "arcgis_key": settings.arcgis_key.strip() or None,
+            "ask": reader.ready,
+            "pictures": gallery is not None,
+        }
+
+    @app.post("/api/ask")
+    async def ask(question: Question) -> dict:
+        try:
+            return await reader.read(question.question)
+        except AskError as e:
+            raise HTTPException(e.status, str(e)) from None
+
+    @app.get("/api/clouds")
+    async def clouds_now() -> dict:
+        if not sky:
+            return {"taken_at": None, "loading": False, "box": None}
+        return sky.look()
+
+    @app.get("/api/clouds/{taken_at}.jpg")
+    async def cloud_picture(taken_at: int) -> Response:
+        if not sky or not sky.picture or taken_at != sky.taken_at:
+            raise HTTPException(404, "That picture is gone. Ask for the newest.")
+        return Response(
+            sky.picture,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "public, max-age=86400, immutable"},
+        )
+
+    @app.get("/api/pictures/{layer}/{z}/{x}/{y}")
+    async def picture(layer: str, z: int, x: int, y: int) -> Response:
+        if not gallery or not gallery.allowed(layer, z, x, y):
+            raise HTTPException(404, "No such picture.")
+        body = await gallery.get(layer, z, x, y)
+        if body is None:
+            raise HTTPException(503, "NASA is not answering.", {"Cache-Control": "no-store"})
+        return Response(
+            body,
+            media_type=LAYERS[layer][2],
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
         )
 
     @app.get("/api/health")

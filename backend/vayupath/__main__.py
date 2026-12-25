@@ -7,6 +7,7 @@ import gzip
 import logging
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from vayupath.accuracy import SITUATIONS, Accuracy
 from vayupath.config import Settings
@@ -129,6 +130,42 @@ def report(s: Settings, args: argparse.Namespace) -> None:
     print(f"\nImpossible jumps left out: {summary['jumps_excluded']}")
 
 
+def ask_check(s: Settings, args: argparse.Namespace) -> None:
+    """Score the language model on questions whose right answer we know."""
+    import json
+
+    from vayupath.ask import Asker, AskError, Search
+
+    cases = json.loads(Path(args.cases).read_text(encoding="utf-8"))
+    cases = [c for c in cases if args.all or c["by"] == "model"]
+    # Paced below the limit a free plan gives, and without our own.
+    asker = Asker(s.llm_url, s.llm_key, s.llm_model, 1000, 1000)
+    if not asker.ready:
+        raise SystemExit("Set VAYU_LLM_KEY first.")
+    empty = dict.fromkeys(Search.model_fields) | {"count": False}
+
+    async def go() -> None:
+        right = 0
+        for i, case in enumerate(cases):
+            if i:
+                await asyncio.sleep(args.pause)
+            try:
+                got = await asker.read(case["q"])
+            except AskError as e:
+                print(f"no    {case['q']}\n        {e}")
+                continue
+            want = empty | case["want"]
+            wrong = {k: (got[k], want[k]) for k in want if got[k] != want[k]}
+            right += not wrong
+            print(f"{'no   ' if wrong else 'yes  '} {case['q']}")
+            for k, (g, w) in wrong.items():
+                print(f"        {k}: got {g}, wanted {w}")
+        print(f"\n{right} of {len(cases)} exactly right with {s.llm_model}")
+        await asker.close()
+
+    asyncio.run(go())
+
+
 def main() -> None:
     p = argparse.ArgumentParser(prog="vayupath")
     sub = p.add_subparsers(dest="command", required=True)
@@ -144,6 +181,12 @@ def main() -> None:
     c.set_defaults(run=demo)
     c = sub.add_parser("report", help="summarise coverage and accuracy")
     c.set_defaults(run=report)
+    c = sub.add_parser("ask-check", help="score the language model on known questions")
+    c.add_argument("--all", action="store_true", help="also the ones that rules can read")
+    c.add_argument("--pause", type=float, default=7, help="seconds between questions")
+    root = Path(__file__).resolve().parents[2]
+    c.add_argument("--cases", default=root / "shared" / "ask_cases.json")
+    c.set_defaults(run=ask_check)
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)

@@ -1,6 +1,8 @@
 import { readFileSync, statSync } from "node:fs";
+import { validateStyleMin } from "@maplibre/maplibre-gl-style-spec";
 import { describe, expect, it } from "vitest";
 import { add, arrow, axes, cross, dot, lean, pose, scale, size, toBody, toWorld, turn, type Vec } from "./attitude";
+import { pictures, style } from "./basemap";
 import { KINDS, type Kind, kindOf, lengthOf, readModel } from "./models";
 import { Pace } from "./pace";
 import { sunArrow, sunHeight } from "./sun";
@@ -132,7 +134,7 @@ describe("the model files", () => {
         expect(m.position.every(Number.isFinite)).toBe(true);
         expect(m.colour.every((v) => v >= 0 && v <= 1)).toBe(true);
       }
-      expect(statSync(new URL(`./models/${name}.glb`, import.meta.url)).size).toBeLessThan(600_000);
+      expect(statSync(new URL(`./models/${name}.glb`, import.meta.url)).size).toBeLessThan(1_250_000);
     });
   }
 
@@ -151,9 +153,9 @@ describe("the model files", () => {
     }
   });
 
-  it("gives the cockpit five screens and the cabin one piece", () => {
-    expect(Object.keys(load("cockpit")).sort()).toEqual(["body", "screen0", "screen1", "screen2", "screen3", "screen4"]);
-    expect(Object.keys(load("cabin"))).toEqual(["body"]);
+  it("gives the cockpit six screens and the cabin its parts to repeat", () => {
+    expect(Object.keys(load("cockpit")).sort()).toEqual(["body", "lit", "screen0", "screen1", "screen2", "screen3", "screen4", "screen5", "seat"]);
+    expect(Object.keys(load("cabin")).sort()).toEqual(["bay", "body", "glow", "mid", "seat"]);
   });
 
   it("refuses a file that is not a model", () => {
@@ -177,4 +179,13 @@ describe("detail follows what the device can draw", () => {
   });
   it("does not blur the picture when a battery saver sets the pace", () => expect(run(() => 33.3)).toBe(1));
   it("never goes below half", () => expect(run((k) => 400 * k * k)).toBe(0.5));
+});
+
+describe("the map style", () => {
+  it("is valid, with open pictures and with a key", () => {
+    expect(validateStyleMin(style)).toEqual([]);
+    const keyed = { ...style, sources: { ...style.sources, ...pictures("a key/with?odd=signs") } };
+    expect(validateStyleMin(keyed)).toEqual([]);
+    expect(JSON.stringify(keyed)).toContain("token=a%20key%2Fwith%3Fodd%3Dsigns");
+  });
 });

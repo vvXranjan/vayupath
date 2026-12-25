@@ -14,18 +14,27 @@
     <section id="block" aria-label="Status and search">
       <h1>VayuPath</h1>
       <p id="region">India and nearby airspace</p>
+      <p id="clock"></p>
       <p id="status" role="status" data-state="wait">Connecting to the flight feed</p>
       <p id="age"></p>
       <button id="ring" type="button" aria-expanded="false" aria-controls="check" hidden></button>
       <button id="odd" type="button" aria-expanded="false" aria-controls="list" hidden></button>
+      <button id="whole" type="button" aria-expanded="false" aria-controls="whole-box"></button>
       <button id="tour-start" type="button">Take the 30-second tour</button>
       <div id="find">
-        <label for="q">Find a flight or airport</label>
-        <input id="q" type="search" placeholder="IGO123 or Lucknow" autocomplete="off" spellcheck="false"
+        <label for="q">Find a flight or airport, or ask</label>
+        <input id="q" type="search" placeholder="IGO123, Lucknow, or a question" autocomplete="off" spellcheck="false"
           role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" />
         <ul id="hits" role="listbox" hidden></ul>
       </div>
     </section>
+
+    <section id="now" aria-label="Right now" hidden>
+      <h2><button id="now-fold" type="button" aria-expanded="true" aria-controls="now-rows">Right now</button></h2>
+      <ul id="now-rows"></ul>
+    </section>
+
+    <div id="tip" role="presentation" hidden></div>
 
     <div id="tools">
       <nav id="views" aria-label="Camera">
@@ -35,15 +44,25 @@
         <button data-view="window" aria-pressed="false" disabled>Window</button>
         <button data-view="cockpit" aria-pressed="false" disabled>Cockpit</button>
       </nav>
+      <nav id="places" aria-label="Places and ground">
+        <button id="airports" aria-pressed="false">Airports</button>
+        <button id="near-me" aria-pressed="false">Near me</button>
+        <button id="land">Landing</button>
+        <button id="filter" aria-pressed="false">Filter</button>
+        <button id="satellite" aria-pressed="false">Satellite</button>
+        <button id="weather" aria-pressed="false">Weather</button>
+      </nav>
       <nav id="layers" aria-label="Map layers">
         <button id="paths" aria-pressed="false">Flight paths</button>
         <button id="replay" aria-pressed="false">Replay</button>
         <button id="coverage" aria-pressed="false">Data gaps</button>
         <button id="light">Light: auto</button>
+        <button id="share">Share</button>
       </nav>
       <section id="seat" aria-label="Looking around" hidden>
         <p id="seat-help"></p>
         <button id="side" type="button" hidden>Other side</button>
+        <button id="sound" type="button" aria-pressed="false">Sound</button>
       </section>
     </div>
 
@@ -58,19 +77,49 @@
       <p class="hint">To publish a picture, use 22 December. That data is openly licensed.</p>
     </aside>
 
-    <section id="tour" aria-label="Introduction" hidden>
+    <section id="tour" class="caption" aria-label="Introduction" hidden>
       <p id="tour-text" aria-live="polite"></p>
       <button id="tour-skip" type="button">Skip</button>
     </section>
 
+    <section id="landing" class="caption" aria-label="Landing camera" hidden>
+      <p id="landing-text" aria-live="polite"></p>
+      <button id="landing-stop" type="button">Stop</button>
+    </section>
+
+    <p id="said" role="status" hidden></p>
+
     <aside id="legend" hidden>
       <p id="legend-text"></p>
+    </aside>
+
+    <aside id="filter-box" aria-label="Filter" hidden>
+      <h2>Show only</h2>
+      <label>Airline <select id="f-airline"></select></label>
+      <label>Kind <select id="f-shape">
+        <option value="">Every kind</option><option value="narrow">Small jets</option><option value="wide">Large jets</option>
+        <option value="prop">Propeller aircraft</option><option value="bizjet">Private jets</option><option value="heli">Helicopters</option>
+      </select></label>
+      <label>Height <select id="f-height">
+        <option value="">Every height</option><option value="0-3000">Below 3,000 m</option><option value="3000-8000">3,000 to 8,000 m</option><option value="8000-">Above 8,000 m</option>
+      </select></label>
+      <label>Doing <select id="f-doing">
+        <option value="">Anything</option><option value="climbing">Climbing</option><option value="level">Flying level</option>
+        <option value="descending">Descending</option><option value="ground">On the ground</option>
+      </select></label>
+      <p id="f-count" role="status"></p>
+      <button id="f-clear" class="plain" type="button" disabled>Show everything</button>
+      <button id="f-close" class="plain" type="button">Close</button>
     </aside>
 
     <aside id="list" aria-label="Aircraft list" hidden>
       <h2 id="list-title"></h2>
       <p id="list-note"></p>
       <ul id="list-rows"></ul>
+      <button id="list-over" class="plain" type="button" hidden></button>
+      <button id="list-tower" class="plain" type="button" hidden>View from the tower</button>
+      <button id="list-land" class="plain" type="button" hidden>Watch the next landing</button>
+      <button id="list-save" class="plain" type="button" aria-pressed="false" hidden>Save</button>
       <button id="list-close" class="plain" type="button">Close</button>
     </aside>
 
@@ -79,9 +128,20 @@
       <output id="tape-time" for="tape-at"></output>
       <input id="tape-at" type="range" aria-label="Replay time" min="0" max="1" step="10" />
       <label>Speed <select id="tape-speed">
-        <option value="10">10×</option><option value="30" selected>30×</option><option value="60">60×</option><option value="120">120×</option>
+        <option value="1">1×</option><option value="10">10×</option><option value="30" selected>30×</option><option value="60">60×</option><option value="120">120×</option>
       </select></label>
     </section>
+
+    <aside id="whole-box" aria-label="How complete is this" hidden>
+      <h2>Are all flights here?</h2>
+      <p id="whole-text"></p>
+      <table>
+        <thead><tr><th scope="col">Flights an hour</th><th scope="col">Heard</th><th scope="col">Official</th></tr></thead>
+        <tbody id="whole-rows"></tbody>
+      </table>
+      <p id="whole-deaf"></p>
+      <button id="whole-close" class="plain" type="button">Close</button>
+    </aside>
 
     <aside id="check" aria-label="Ring check" hidden>
       <h2>Is the ring honest?</h2>
@@ -101,7 +161,8 @@
       <p><span id="scale"></span> <span class="wide">Aircraft drawn larger than life.</span></p>
       <p id="key" aria-label="Colour shows height, from ground level to 12 kilometres">Ground <i></i> 12 km</p>
       <p>Not for navigation. <a id="credit" target="_blank" rel="noopener"></a></p>
-      <p id="credit-photo">Ground: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX</p>
+      <p id="credit-photo">Ground: <a id="credit-ground" href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless 2024</a> <span id="credit-by">by EOX, NASA</span></p>
+      <p id="credit-sky" hidden><span id="sky-text"></span> <a href="https://www.eumetsat.int" target="_blank" rel="noopener">EUMETSAT</a>, <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a></p>
     </footer>
     <noscript>This map needs JavaScript.</noscript>
     <script type="module" src="/src/main.ts"></script>

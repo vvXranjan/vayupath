@@ -1,5 +1,6 @@
 /** Plays the last day again, using the same movement code as the live map. */
 
+import { seaLevel } from "./sea";
 import type { Feed, HourLog, Meta, Source } from "./feed";
 import { Mover, type Report, type Rings } from "./motion";
 
@@ -11,6 +12,7 @@ interface Plane {
   callsign?: string;
   reg?: string;
   type?: string;
+  route?: Report["route"];
   fixes: Fix[];
   /** Index of the next fix that has not been shown yet. */
   next: number;
@@ -101,7 +103,7 @@ export class Replay implements Source {
     return {
       hex, t: f[0], seen: f[0], lon: f[1], lat: f[2], alt: f[3] ?? undefined, alt_src: "geo",
       speed: f[4] ?? undefined, track: f[5] ?? undefined, vrate: f[6] ?? undefined,
-      ground: !!f[7], callsign: p.callsign, reg: p.reg, type: p.type, situation: "cruise",
+      ground: !!f[7], callsign: p.callsign, reg: p.reg, type: p.type, route: p.route, situation: "cruise",
     };
   }
 
@@ -144,6 +146,9 @@ export class Replay implements Source {
         p.callsign = a.callsign ?? p.callsign;
         p.reg = a.reg ?? p.reg;
         p.type = a.type ?? p.type;
+        p.route = a.route ?? undefined;
+        // From GPS height to height above the sea, as in the live feed.
+        for (const f of a.fixes) if (f[3] !== null) f[3] -= seaLevel(f[2], f[1]);
         p.fixes = [...p.fixes, ...a.fixes].sort((x, y) => x[0] - y[0]);
         this.planes.set(hex, p);
       }

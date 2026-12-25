@@ -171,3 +171,12 @@ async def test_corrects_a_wrong_feed_clock():
 
     batch = await s.next_batch()
     assert batch.t == pytest.approx(time.time(), abs=5)
+
+
+def test_autopilot_settings_are_kept_when_sent() -> None:
+    row = {"hex": "800abc", "lat": 20, "lon": 78, "seen_pos": 0, "alt_geom": 30000}
+    fix = parse_aircraft({**row, "nav_altitude_mcp": 36000, "nav_heading": 104.1}, 100.0)
+    assert fix and fix.set_alt == pytest.approx(10972.8) and fix.set_heading == 104.1
+    for odd in ({}, {"nav_altitude_mcp": 0}, {"nav_altitude_mcp": "x", "nav_heading": 999}):
+        fix = parse_aircraft({**row, **odd}, 100.0)
+        assert fix and fix.set_alt is None and fix.set_heading is None

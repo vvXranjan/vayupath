@@ -31,6 +31,11 @@ def move(lat: float, lon: float, bearing_deg: float, dist_m: float) -> tuple[flo
     return degrees(p2), (degrees(lam2) + 540) % 360 - 180
 
 
+# A descent is only guessed this far. Longer, and an aircraft we lost far from the runway would
+# sink into the town below. Same value in motion.ts.
+SINK_GUESS_S = 45.0
+
+
 def dead_reckon(
     lat: float,
     lon: float,
@@ -40,9 +45,9 @@ def dead_reckon(
     vrate_ms: float | None,
     dt_s: float,
 ) -> tuple[float, float, float | None]:
-    """Assume speed, track and climb rate stay constant for dt_s seconds."""
+    """Assume speed, track and climb stay constant for dt_s seconds, a descent for at most 45."""
     if speed_ms is not None and track_deg is not None:
         lat, lon = move(lat, lon, track_deg, speed_ms * dt_s)
     if alt_m is not None and vrate_ms is not None:
-        alt_m = max(0.0, alt_m + vrate_ms * dt_s)
+        alt_m = max(0.0, alt_m + vrate_ms * (min(dt_s, SINK_GUESS_S) if vrate_ms < 0 else dt_s))
     return lat, lon, alt_m

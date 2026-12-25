@@ -10,7 +10,4 @@ __pycache__/
 data/archive/
 test-results/
 playwright-report/
-
-# Private notes, kept on this computer only
-docs/HANDOFF.md
-docs/PERMISSION_EMAILS.md
+data/pictures/

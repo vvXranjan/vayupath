@@ -52,6 +52,24 @@ class Settings(BaseSettings):
     # The model is slower than the simple guess, so a restart replays fewer hours through it.
     model_warm_hours: float = 1.0
 
+    # Free key from location.arcgis.com for sharp satellite pictures. The browser needs it, so
+    # it is not a secret: limit it to your own web address when you create it.
+    arcgis_key: str = ""
+
+    # Clouds from EUMETSAT, one picture an hour. Turn off to make no requests there.
+    weather: bool = True
+
+    # Keep NASA's night lights and Blue Marble on our disk, about 50 MB. Off: browsers ask NASA.
+    pictures: bool = True
+
+    # Ask the map. Any service that speaks OpenAI's chat format works. The default is Google's,
+    # which has a free tier. Without a key, only simple wording is understood.
+    llm_key: SecretStr = SecretStr("")
+    llm_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    llm_model: str = "gemini-3.5-flash-lite"
+    llm_per_minute: int = 8
+    llm_per_day: int = 200
+
     # Comma-separated web origins, needed only when the frontend is hosted elsewhere.
     cors_origins: str = ""
     web_dir: Path = ROOT / "frontend" / "dist"

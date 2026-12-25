@@ -20,6 +20,6 @@ export default defineConfig({
     cwd: "../backend",
     url: "http://127.0.0.1:8099/api/health",
     reuseExistingServer: false,
-    env: { VAYU_SOURCE: "simulator", VAYU_ALWAYS_POLL: "true", VAYU_WRITE_LOG: "false" },
+    env: { VAYU_SOURCE: "simulator", VAYU_ALWAYS_POLL: "true", VAYU_WRITE_LOG: "false", VAYU_WEATHER: "false", VAYU_PICTURES: "false" },
   },
 });

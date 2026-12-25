@@ -3,6 +3,8 @@
 import { distance, duration } from "./words";
 
 export interface Dials {
+  /** Where it is probably going. */
+  way?: import("./trip").Trip | null;
   callsign: string;
   type: string;
   shape: string;
@@ -10,6 +12,9 @@ export interface Dials {
   alt?: number; // m
   vrate?: number; // m/s
   heading?: number;
+  /** What the crew has set on the autopilot, when the aircraft sends it. */
+  setAlt?: number; // m
+  setHeading?: number;
   climb: number;
   bank: number;
   age: number;
@@ -111,6 +116,21 @@ export function drawFlight(c: C, d: Dials): void {
   }
 }
 
+/** The window over the instruments. Dashes mean that the aircraft does not send it. */
+export function drawSet(c: C, d: Dials): void {
+  const [W, H] = [SCREEN * 2, 48];
+  c.fillStyle = "#05070c";
+  c.fillRect(0, 0, W, H);
+  const field = (label: string, value: string, x: number) => {
+    text(c, label, x, H / 2 + 2, 15, "#c98f4a");
+    c.font = "15px B612, sans-serif";
+    text(c, value, x + c.measureText(label).width + 10, H / 2 + 1, 30, "#ffcf8a", "left", true);
+  };
+  field("KNOTS", d.speed === undefined ? "- - -" : String(Math.round(d.speed / 0.514444)), 14);
+  field("SET HEADING", d.setHeading === undefined ? "- - -" : `${String(Math.round(d.setHeading) % 360).padStart(3, "0")}°`, 220);
+  field("SET ALT", d.setAlt === undefined ? "- - - - -" : String(Math.round(d.setAlt / 0.3048 / 100) * 100), 520);
+}
+
 export function drawNear(c: C, d: Dials): void {
   const S = SCREEN;
   const [cx, cy, r] = [S / 2, S * 0.8, S * 0.66];
@@ -155,10 +175,11 @@ export function drawFacts(c: C, d: Dials): void {
   c.fillStyle = "#070a11";
   c.fillRect(0, 0, S, S);
   text(c, d.callsign, 20, 44, 38, PINK, "left", true);
-  text(c, d.type, 20, 84, 19, WHITE);
-  text(c, `Drawn as a ${d.shape}`, 20, 110, 16, QUIET);
+  text(c, d.type, 20, d.way ? 74 : 84, 19, WHITE);
+  text(c, `Drawn as a ${d.shape}`, 20, d.way ? 98 : 110, 16, QUIET);
   c.fillStyle = "#44506a";
   c.fillRect(20, 134, S - 40, 2);
+  if (d.way) text(c, `${d.way.from[0]} to ${d.way.to[0]}, probably`, 20, 122, 16, WHITE);
   text(c, "Last heard", 20, 166, 17, QUIET);
   text(c, `${duration(d.age)} ago`, 20, 196, 27, WHITE, "left", true);
   if (d.ring > 0) {

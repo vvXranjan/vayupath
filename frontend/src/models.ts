@@ -6,11 +6,12 @@ import cockpit from "./models/cockpit.glb?url";
 import heli from "./models/heli.glb?url";
 import narrow from "./models/narrow.glb?url";
 import prop from "./models/prop.glb?url";
+import tower from "./models/tower.glb?url";
 import wide from "./models/wide.glb?url";
 
 export type Kind = "narrow" | "wide" | "prop" | "bizjet" | "heli";
-export type Room = "cabin" | "cockpit";
-const FILES: Record<Kind | Room, string> = { narrow, wide, prop, bizjet, heli, cabin, cockpit };
+export type Room = "cabin" | "cockpit" | "tower";
+const FILES: Record<Kind | Room, string> = { narrow, wide, prop, bizjet, heli, cabin, cockpit, tower };
 
 /** Real length of each model in metres, and what to call it. */
 export const KINDS: Record<Kind, { length: number; name: string }> = {
