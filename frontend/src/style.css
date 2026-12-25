@@ -1,0 +1,211 @@
+:root {
+  --ink: #1b2a4e;
+  --soft: #4d5a78;
+  --paper: #f8fafa;
+  --rule: #1b2a4e;
+  --magenta: #a8155f;
+  --warn: #8a4b00;
+  --bad: #a32020;
+  --field: #fff;
+  --hover: #dfeaf0;
+  --hair: #b9c3d3;
+  --faint: #66718c;
+  --on-ink: #fff;
+  --key: linear-gradient(90deg, #0a6450, #1c5c9e, #2c2068);
+  color-scheme: light;
+  font-family: "B612", "Trebuchet MS", sans-serif;
+  color: var(--ink);
+}
+/* The same chart after dark */
+body.night {
+  --ink: #e6ecfb;
+  --soft: #a9b5d3;
+  --paper: #131a36;
+  --rule: #7f90bf;
+  --magenta: #ff86bd;
+  --warn: #ffb95e;
+  --bad: #ff8f8f;
+  --field: #0d132b;
+  --hover: #24305c;
+  --hair: #3a4570;
+  --faint: #8d99bb;
+  --on-ink: #0d132b;
+  --key: linear-gradient(90deg, #2cb08c, #5cacff, #baacff);
+  color: var(--ink);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #bcd5e1; }
+[hidden] { display: none !important; }
+#map { position: absolute; inset: 0; }
+p, h1, ul, dl, dd { margin: 0; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--magenta); outline-offset: 2px; }
+
+/* Title block, like the corner of a printed chart */
+#block {
+  position: absolute; top: max(16px, env(safe-area-inset-top)); left: 16px; width: 288px;
+  background: var(--paper); border: 1.5px solid var(--rule); padding: 14px 16px 16px;
+}
+h1 { font-size: 26px; line-height: 1.1; letter-spacing: -0.01em; }
+#region { font-size: 14px; color: var(--soft); padding-bottom: 10px; border-bottom: 1px solid var(--rule); }
+#status { font-size: 14px; font-weight: 700; margin-top: 10px; line-height: 1.4; }
+#status[data-state="stale"], #status[data-state="demo"] { color: var(--warn); }
+#status[data-state="down"] { color: var(--bad); }
+#age { font-size: 13px; color: var(--soft); line-height: 1.45; min-height: 1.45em; }
+#ring, #odd, #tour-start {
+  display: block;
+  font: inherit; font-size: 13px; color: var(--magenta); background: none; border: 0; padding: 4px 0;
+  text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+}
+#find { position: relative; margin-top: 12px; }
+#find label { display: block; font-size: 13px; margin-bottom: 4px; }
+#q {
+  width: 100%; height: 40px; padding: 0 10px; font: inherit; font-size: 16px; color: var(--ink);
+  background: var(--field); border: 1px solid var(--rule); border-radius: 0; appearance: none;
+}
+#q::placeholder { color: var(--faint); font-size: 14px; }
+#hits {
+  position: absolute; z-index: 3; left: 0; right: 0; top: 100%; list-style: none; padding: 0;
+  background: var(--field); border: 1px solid var(--rule); border-top: 0; max-height: 45vh; overflow: auto;
+}
+#hits li { padding: 9px 10px; font-size: 14px; cursor: pointer; display: flex; justify-content: space-between; gap: 8px; }
+#hits li span { color: var(--soft); }
+#hits li[aria-selected="true"], #hits li[role="option"]:hover { background: var(--hover); }
+
+#tools {
+  position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+}
+#tools nav { display: flex; background: var(--paper); border: 1.5px solid var(--rule); }
+#tools button, .pick button {
+  font: inherit; font-size: 14px; color: var(--ink); background: none; border: 0;
+  border-left: 1px solid var(--rule); min-height: 44px; padding: 0 14px; cursor: pointer; white-space: nowrap;
+}
+#tools button:first-child, .pick button:first-child { border-left: 0; }
+:is(#tools, .pick) button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--hover); }
+:is(#tools, .pick) button[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+#tools button:disabled { color: var(--faint); cursor: not-allowed; }
+#light { min-width: 108px; }
+.pick { display: flex; border: 1px solid var(--rule); margin: 8px 0; }
+.pick button { flex: 1; min-height: 36px; font-size: 13px; padding: 0 6px; }
+.hint { color: var(--soft); font-size: 12px; margin-top: 8px; }
+#legend, #check, #list, #paths-box {
+  position: absolute; top: calc(max(16px, env(safe-area-inset-top)) + 106px); right: 16px; width: 300px;
+  background: var(--paper); border: 1px solid var(--rule); padding: 10px 12px; font-size: 13px; line-height: 1.5;
+}
+
+#check h2, #list h2, #paths-box h2 { font-size: 16px; margin: 0 0 4px; }
+#check table { width: 100%; border-collapse: collapse; margin: 8px 0; font-variant-numeric: tabular-nums; }
+#check th { font-weight: 400; color: var(--soft); text-align: left; }
+#check td, #check th { padding: 4px 0; border-bottom: 1px solid var(--hair); }
+#check :is(td, th):not(:first-child) { text-align: right; padding-left: 8px; }
+#check tr:last-child td { font-weight: 700; border-bottom: 0; }
+#check p + p { margin-top: 6px; }
+
+#list { max-height: calc(100vh - 330px); overflow: auto; }
+#list ul { list-style: none; padding: 0; margin: 8px 0; }
+#list li button {
+  width: 100%; font: inherit; font-size: 13.5px; text-align: left; color: var(--ink); background: none; cursor: pointer;
+  border: 0; border-top: 1px solid var(--hair); padding: 7px 0; display: flex; justify-content: space-between; gap: 10px;
+}
+#list li button:hover { background: var(--hover); }
+#list li button span { color: var(--soft); text-align: right; }
+.plain { font: inherit; font-size: 13px; color: var(--ink); background: none; border: 1px solid var(--rule); min-height: 34px; padding: 0 12px; margin-top: 8px; cursor: pointer; }
+.plain:hover:not(:disabled) { background: var(--hover); }
+.plain:disabled { color: var(--faint); cursor: not-allowed; }
+#strip .note { display: block; font-weight: 700; color: var(--warn); }
+
+/* Replay */
+#tape {
+  position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%); width: min(760px, calc(100vw - 32px));
+  background: var(--paper); border: 1.5px solid var(--rule); display: flex; align-items: center; gap: 14px; padding: 0 14px 0 0; font-size: 14px;
+}
+#tape button { font: inherit; min-height: 48px; width: 76px; border: 0; border-right: 1px solid var(--rule); background: var(--ink); color: var(--on-ink); cursor: pointer; }
+#tape output { white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 118px; }
+#tape input { flex: 1; min-width: 60px; accent-color: var(--magenta); height: 32px; }
+#tape select { font: inherit; color: var(--ink); background: var(--field); border: 1px solid var(--rule); padding: 5px; }
+body.replay #strip { bottom: 108px; }
+
+/* Opening tour: a caption like the ones under a printed plate */
+#tour {
+  position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); width: min(620px, calc(100vw - 32px));
+  background: var(--paper); border: 1.5px solid var(--rule); border-left: 12px solid var(--magenta);
+  display: flex; align-items: stretch; z-index: 4;
+}
+#tour p { flex: 1; padding: 14px 18px; font-size: 18px; line-height: 1.45; min-height: 81px; align-self: center; }
+#tour button { font: inherit; font-size: 14px; color: var(--ink); background: none; border: 0; border-left: 1px solid var(--rule); padding: 0 20px; cursor: pointer; }
+#tour button:hover { background: var(--hover); }
+body.touring :is(#strip, #tools, #find, #tour-start, #legend, #check, #list, #paths-box) { display: none; }
+body.broken :is(#tools, #find, #tour-start, footer) { display: none; }
+#key { display: flex; align-items: center; gap: 6px; }
+#key i { width: 84px; height: 8px; background: var(--key); }
+
+/* Selected aircraft, laid out like a controller's flight progress strip */
+#strip {
+  position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
+  width: min(1040px, calc(100vw - 32px)); background: var(--paper); border: 1.5px solid var(--rule);
+  border-left: 12px solid var(--magenta); display: grid;
+  grid-template-columns: 1.45fr 1.35fr 1.1fr 0.9fr 1fr 1fr 44px;
+}
+#strip > div { padding: 9px 12px 10px; border-left: 1px solid var(--rule); min-width: 0; }
+#strip > div:first-child { border-left: 0; }
+#strip dt { font-size: 12px; color: var(--soft); }
+#strip dd { font-size: 17px; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#strip dd.small { font-size: 12.5px; color: var(--soft); white-space: normal; line-height: 1.35; }
+#strip .call dd:first-of-type { font-size: 25px; font-weight: 700; line-height: 1.1; }
+#strip .sure { grid-column: 1 / -1; border-left: 0 !important; border-top: 1px solid var(--rule); font-size: 14px; line-height: 1.45; }
+#strip .sure b { color: var(--magenta); }
+#strip button { font: inherit; font-size: 22px; line-height: 1; color: var(--ink); background: none; border: 0; border-left: 1px solid var(--rule); cursor: pointer; }
+#strip button:hover { background: var(--hover); }
+
+footer {
+  position: absolute; left: 16px; bottom: max(8px, env(safe-area-inset-bottom)); right: 56px; display: flex; flex-wrap: wrap; gap: 4px 16px;
+  font-size: 12px; pointer-events: none;
+}
+footer p { background: color-mix(in srgb, var(--paper) 84%, transparent); padding: 2px 6px; }
+footer a { pointer-events: auto; }
+.maplibregl-ctrl-attrib { font: 11px "B612", sans-serif; }
+body.night .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--paper); color: var(--ink); }
+body.night .maplibregl-ctrl-attrib a { color: var(--ink); }
+body.night .maplibregl-ctrl-attrib-button { filter: invert(1); }
+.maplibregl-canvas:focus-visible { outline-offset: -3px; }
+
+@media (max-width: 760px) {
+  #block { left: 8px; right: 8px; top: max(8px, env(safe-area-inset-top)); width: auto; padding: 10px 12px; }
+  h1 { font-size: 19px; display: inline; }
+  #region { display: inline; border: 0; margin-left: 8px; font-size: 13px; }
+  #status { margin-top: 4px; font-size: 13px; }
+  #age { font-size: 12px; }
+  #find { margin-top: 6px; }
+  #find label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #tools { top: auto; bottom: calc(66px + env(safe-area-inset-bottom)); left: 8px; right: 8px; align-items: stretch; gap: 0; }
+  #tools nav + nav { border-top: 0; }
+  #tools button { flex: 1 1 0; padding: 0 2px; font-size: 12.5px; min-width: 0; }
+  #ring { padding: 6px 0; font-size: 12px; }
+  #legend, #check, #list, #paths-box { top: auto; bottom: calc(166px + env(safe-area-inset-bottom)); right: 8px; left: 8px; width: auto; }
+  #strip { bottom: calc(166px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); grid-template-columns: repeat(3, 1fr); border-left-width: 8px; }
+  #strip > div { padding: 5px 8px; }
+  #strip .call { grid-column: 1 / 3; }
+  #strip .call dd:first-of-type { font-size: 20px; }
+  #strip dd { font-size: 15px; }
+  #strip dd.small { font-size: 11.5px; }
+  #strip .fast, #strip .way, #strip .heard { border-top: 1px solid var(--rule); }
+  #strip .fast { border-left: 0; }
+  #strip .climb { display: none; }
+  #strip .sure { font-size: 12.5px; padding-right: 48px; }
+  #strip button { position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; border: 0; }
+  footer { left: 8px; right: 48px; display: block; font-size: 11px; line-height: 1.5; bottom: max(8px, env(safe-area-inset-bottom)); }
+  footer p { width: fit-content; }
+  .wide, #key, #paths-box h2, .hint { display: none; }
+  #tour { bottom: calc(66px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); border-left-width: 8px; }
+  #tour p { font-size: 15px; padding: 10px 12px; }
+  #tour button { padding: 0 14px; }
+  body.picked :is(#legend, #check, #list, #paths-box) { display: none; }
+  #tape { bottom: calc(166px + env(safe-area-inset-bottom)); width: calc(100vw - 16px); gap: 8px; padding-right: 8px; font-size: 12.5px; }
+  #tape button { width: 58px; }
+  #tape output { min-width: 0; }
+  #tape label { font-size: 0; }
+  #tape select { font-size: 13px; }
+  body.replay :is(#strip, #legend, #check, #list, #paths-box) { bottom: calc(226px + env(safe-area-inset-bottom)); }
+}

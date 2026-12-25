@@ -1,0 +1,25 @@
+# GitHub emails you when this fails. Set the repository variable SITE_URL after the first deploy,
+# for example https://vayupath.example.com. Until then, it does nothing.
+name: Uptime
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    if: vars.SITE_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          SITE_URL: ${{ vars.SITE_URL }}
+        # A sleeping free server may need a minute to wake up, so try for a while.
+        run: |
+          for i in 1 2 3 4 5; do
+            body=$(curl -sS --max-time 60 "$SITE_URL/api/health" || true)
+            echo "$body"
+            echo "$body" | grep -q '"ok":true' && exit 0
+            sleep 20
+          done
+          echo "The site is down or its data has stopped."
+          exit 1

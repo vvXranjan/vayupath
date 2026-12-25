@@ -1,0 +1,16 @@
+.env
+.venv/
+node_modules/
+dist/
+data/log*/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.DS_Store
+data/archive/
+test-results/
+playwright-report/
+
+# Private notes, kept on this computer only
+docs/HANDOFF.md
+docs/PERMISSION_EMAILS.md

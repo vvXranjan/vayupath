@@ -1,0 +1,160 @@
+"""Web server: the live stream, a few JSON endpoints and the built frontend."""
+
+import asyncio
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.datastructures import MutableHeaders
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from vayupath import history
+from vayupath.config import Settings
+from vayupath.routes import Routes
+from vayupath.service import Service
+
+log = logging.getLogger(__name__)
+
+
+# Only what the page really uses. Anything else, such as an injected script, is refused.
+POLICY = "; ".join([
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "font-src 'self'",
+    "img-src 'self' data: blob:",
+    "worker-src blob:",
+    "connect-src 'self' https://tiles.openfreemap.org https://tiles.mapterhorn.com "
+    "https://gibs.earthdata.nasa.gov",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+])  # fmt: skip
+
+
+class SafeHeaders:
+    """Adds security and caching headers. Written as plain ASGI so streams are not held back."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+
+        async def add(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["Content-Security-Policy"] = POLICY
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+                if scope["path"].startswith("/assets/"):
+                    # File names change with their content, so they never go stale.
+                    headers["Cache-Control"] = "public, max-age=31536000, immutable"
+                elif "cache-control" not in headers:
+                    headers["Cache-Control"] = "no-cache"
+            await send(message)
+
+        await self.app(scope, receive, add)
+
+
+def create_app(settings: Settings | None = None, service: Service | None = None) -> FastAPI:
+    settings = settings or Settings()
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        svc = service or Service(settings)
+        app.state.service = svc
+        await asyncio.to_thread(svc.warm_start)
+        task = asyncio.create_task(svc.run())
+
+        def crashed(t: asyncio.Task) -> None:
+            if not t.cancelled() and t.exception():
+                log.critical("the poller stopped", exc_info=t.exception())
+
+        task.add_done_callback(crashed)
+        app.state.task = task
+        yield
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await task
+        await svc.close()
+
+    app = FastAPI(
+        title="VayuPath", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
+    one_at_a_time = asyncio.Lock()
+    routes = Routes(settings.log_dir)
+    # Leaves the live stream alone: Starlette does not compress text/event-stream.
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+    app.add_middleware(SafeHeaders)
+    origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
+    if origins:
+        app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET"])
+
+    @app.get("/api/stream")
+    async def stream(request: Request) -> StreamingResponse:
+        svc: Service = request.app.state.service
+        if svc.full:
+            raise HTTPException(503, "Too many viewers right now. Try again in a minute.")
+        return StreamingResponse(
+            svc.stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/api/health")
+    async def health(request: Request) -> dict:
+        body = request.app.state.service.health()
+        body["ok"] = body["ok"] and not request.app.state.task.done()
+        return body
+
+    @app.get("/api/history")
+    async def history_hours(request: Request) -> dict:
+        svc: Service = request.app.state.service
+        return {"hours": history.hours(svc.settings.log_dir, svc.clock())}
+
+    @app.get("/api/history/{hour}")
+    async def history_hour(request: Request, hour: int) -> dict:
+        svc: Service = request.app.state.service
+        async with one_at_a_time:  # Reading an hour is heavy, so requests take turns
+            body = await asyncio.to_thread(
+                history.load_hour, svc.settings.log_dir, hour, svc.clock()
+            )
+        if body is None:
+            raise HTTPException(404, "No data for that hour.")
+        return body
+
+    @app.get("/api/routes")
+    async def day_of_routes(request: Request) -> dict:
+        svc: Service = request.app.state.service
+        async with one_at_a_time:
+            return await asyncio.to_thread(routes.last_day, svc.clock())
+
+    @app.get("/api/routes/sample")
+    async def sample_routes() -> FileResponse:
+        if not settings.sample_routes.is_file():
+            raise HTTPException(404, "The sample day is not installed.")
+        # Already compressed. Every browser that can run this map accepts gzip.
+        return FileResponse(
+            settings.sample_routes,
+            media_type="application/json",
+            headers={"Content-Encoding": "gzip", "Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/api/accuracy")
+    async def accuracy(request: Request) -> dict:
+        return request.app.state.service.current_accuracy.summary()
+
+    @app.get("/api/coverage")
+    async def coverage(request: Request) -> dict:
+        return request.app.state.service.coverage.summary()
+
+    if settings.web_dir.is_dir():
+        app.mount("/", StaticFiles(directory=settings.web_dir, html=True), name="web")
+    return app

@@ -1,0 +1,1087 @@
+{
+ "days": {
+  "train": [
+   "2026.12.02",
+   "2026.12.05",
+   "2026.12.08",
+   "2026.12.11",
+   "2026.12.14"
+  ],
+  "ring": "2026.12.17",
+  "scale": "2026.12.19",
+  "test": [
+   "2026.12.20",
+   "2026.12.22"
+  ]
+ },
+ "test": {
+  "2026.12.20": [
+   {
+    "flight": "Cruising",
+    "ahead_s": 15,
+    "n": 17170,
+    "aircraft": 1641,
+    "ring_holds": 0.904,
+    "simple": [
+     26.4,
+     92.6
+    ],
+    "steady_turn": [
+     26.3,
+     80.5
+    ],
+    "model": [
+     24.5,
+     89.8
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 30,
+    "n": 29155,
+    "aircraft": 1708,
+    "ring_holds": 0.916,
+    "simple": [
+     38.6,
+     163.7
+    ],
+    "steady_turn": [
+     44.3,
+     124.5
+    ],
+    "model": [
+     31.0,
+     125.4
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 60,
+    "n": 125025,
+    "aircraft": 1730,
+    "ring_holds": 0.912,
+    "simple": [
+     59.6,
+     141.3
+    ],
+    "steady_turn": [
+     90.0,
+     207.5
+    ],
+    "model": [
+     37.7,
+     130.0
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 90,
+    "n": 125900,
+    "aircraft": 1736,
+    "ring_holds": 0.9,
+    "simple": [
+     100.6,
+     279.3
+    ],
+    "steady_turn": [
+     195.1,
+     515.1
+    ],
+    "model": [
+     63.0,
+     264.1
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 120,
+    "n": 126035,
+    "aircraft": 1728,
+    "ring_holds": 0.895,
+    "simple": [
+     131.8,
+     466.6
+    ],
+    "steady_turn": [
+     290.3,
+     877.2
+    ],
+    "model": [
+     85.3,
+     439.2
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 180,
+    "n": 125225,
+    "aircraft": 1721,
+    "ring_holds": 0.901,
+    "simple": [
+     227.8,
+     1233.5
+    ],
+    "steady_turn": [
+     624.5,
+     2186.7
+    ],
+    "model": [
+     164.2,
+     1141.8
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 300,
+    "n": 122207,
+    "aircraft": 1710,
+    "ring_holds": 0.903,
+    "simple": [
+     493.7,
+     4276.5
+    ],
+    "steady_turn": [
+     1679.0,
+     6660.4
+    ],
+    "model": [
+     398.6,
+     3822.2
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 15,
+    "n": 28338,
+    "aircraft": 1309,
+    "ring_holds": 0.931,
+    "simple": [
+     23.6,
+     65.5
+    ],
+    "steady_turn": [
+     24.2,
+     64.4
+    ],
+    "model": [
+     23.0,
+     67.5
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 30,
+    "n": 37856,
+    "aircraft": 1353,
+    "ring_holds": 0.921,
+    "simple": [
+     53.4,
+     145.7
+    ],
+    "steady_turn": [
+     59.2,
+     147.7
+    ],
+    "model": [
+     38.9,
+     119.5
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 60,
+    "n": 42759,
+    "aircraft": 1394,
+    "ring_holds": 0.895,
+    "simple": [
+     165.8,
+     511.5
+    ],
+    "steady_turn": [
+     196.4,
+     552.5
+    ],
+    "model": [
+     94.8,
+     386.7
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 90,
+    "n": 43020,
+    "aircraft": 1388,
+    "ring_holds": 0.892,
+    "simple": [
+     353.6,
+     1225.8
+    ],
+    "steady_turn": [
+     426.5,
+     1360.3
+    ],
+    "model": [
+     184.4,
+     956.7
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 120,
+    "n": 42991,
+    "aircraft": 1383,
+    "ring_holds": 0.898,
+    "simple": [
+     618.0,
+     2337.1
+    ],
+    "steady_turn": [
+     750.4,
+     2615.1
+    ],
+    "model": [
+     309.2,
+     1927.3
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 180,
+    "n": 42642,
+    "aircraft": 1367,
+    "ring_holds": 0.896,
+    "simple": [
+     1401.0,
+     5598.8
+    ],
+    "steady_turn": [
+     1696.0,
+     6322.6
+    ],
+    "model": [
+     675.7,
+     4713.5
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 300,
+    "n": 41671,
+    "aircraft": 1355,
+    "ring_holds": 0.901,
+    "simple": [
+     4092.7,
+     15267.2
+    ],
+    "steady_turn": [
+     4851.4,
+     17280.3
+    ],
+    "model": [
+     1963.6,
+     12446.7
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 15,
+    "n": 27467,
+    "aircraft": 1191,
+    "ring_holds": 0.867,
+    "simple": [
+     39.1,
+     415.7
+    ],
+    "steady_turn": [
+     37.4,
+     176.5
+    ],
+    "model": [
+     56.6,
+     264.0
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 30,
+    "n": 33417,
+    "aircraft": 1213,
+    "ring_holds": 0.868,
+    "simple": [
+     116.6,
+     1241.2
+    ],
+    "steady_turn": [
+     121.2,
+     807.7
+    ],
+    "model": [
+     120.0,
+     665.5
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 60,
+    "n": 37529,
+    "aircraft": 1250,
+    "ring_holds": 0.873,
+    "simple": [
+     406.3,
+     3624.8
+    ],
+    "steady_turn": [
+     483.1,
+     3545.7
+    ],
+    "model": [
+     322.7,
+     2241.0
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 90,
+    "n": 37108,
+    "aircraft": 1252,
+    "ring_holds": 0.895,
+    "simple": [
+     948.8,
+     6975.1
+    ],
+    "steady_turn": [
+     1172.4,
+     8096.8
+    ],
+    "model": [
+     680.0,
+     4554.7
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 120,
+    "n": 36561,
+    "aircraft": 1248,
+    "ring_holds": 0.901,
+    "simple": [
+     1746.0,
+     11041.3
+    ],
+    "steady_turn": [
+     2239.4,
+     13627.9
+    ],
+    "model": [
+     1181.4,
+     7176.5
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 180,
+    "n": 35378,
+    "aircraft": 1242,
+    "ring_holds": 0.9,
+    "simple": [
+     4124.1,
+     20710.8
+    ],
+    "steady_turn": [
+     5481.8,
+     26061.0
+    ],
+    "model": [
+     2487.0,
+     13061.6
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 300,
+    "n": 33318,
+    "aircraft": 1222,
+    "ring_holds": 0.909,
+    "simple": [
+     11577.2,
+     42275.5
+    ],
+    "steady_turn": [
+     16327.1,
+     52793.5
+    ],
+    "model": [
+     5794.1,
+     25967.7
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 15,
+    "n": 72975,
+    "aircraft": 1894,
+    "ring_holds": 0.901,
+    "simple": [
+     28.0,
+     154.4
+    ],
+    "steady_turn": [
+     28.2,
+     101.8
+    ],
+    "model": [
+     31.0,
+     149.4
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 30,
+    "n": 100428,
+    "aircraft": 1915,
+    "ring_holds": 0.902,
+    "simple": [
+     56.3,
+     390.2
+    ],
+    "steady_turn": [
+     62.4,
+     311.9
+    ],
+    "model": [
+     49.1,
+     317.6
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 60,
+    "n": 205313,
+    "aircraft": 1928,
+    "ring_holds": 0.901,
+    "simple": [
+     79.5,
+     674.4
+    ],
+    "steady_turn": [
+     121.4,
+     735.5
+    ],
+    "model": [
+     56.7,
+     522.2
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 90,
+    "n": 206028,
+    "aircraft": 1931,
+    "ring_holds": 0.897,
+    "simple": [
+     141.8,
+     1570.0
+    ],
+    "steady_turn": [
+     277.7,
+     1871.9
+    ],
+    "model": [
+     98.5,
+     1184.1
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 120,
+    "n": 205587,
+    "aircraft": 1927,
+    "ring_holds": 0.897,
+    "simple": [
+     199.7,
+     2831.1
+    ],
+    "steady_turn": [
+     452.2,
+     3575.0
+    ],
+    "model": [
+     142.7,
+     2141.8
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 180,
+    "n": 203245,
+    "aircraft": 1912,
+    "ring_holds": 0.9,
+    "simple": [
+     387.3,
+     6306.1
+    ],
+    "steady_turn": [
+     1052.4,
+     8446.8
+    ],
+    "model": [
+     292.1,
+     4565.7
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 300,
+    "n": 197196,
+    "aircraft": 1896,
+    "ring_holds": 0.903,
+    "simple": [
+     986.3,
+     16229.0
+    ],
+    "steady_turn": [
+     3013.2,
+     21986.3
+    ],
+    "model": [
+     766.1,
+     10895.8
+    ]
+   }
+  ],
+  "2026.12.22": [
+   {
+    "flight": "Cruising",
+    "ahead_s": 15,
+    "n": 17231,
+    "aircraft": 1552,
+    "ring_holds": 0.912,
+    "simple": [
+     26.4,
+     88.0
+    ],
+    "steady_turn": [
+     26.3,
+     78.3
+    ],
+    "model": [
+     24.4,
+     84.7
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 30,
+    "n": 28472,
+    "aircraft": 1592,
+    "ring_holds": 0.919,
+    "simple": [
+     37.4,
+     150.8
+    ],
+    "steady_turn": [
+     42.9,
+     121.9
+    ],
+    "model": [
+     29.7,
+     121.4
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 60,
+    "n": 117780,
+    "aircraft": 1603,
+    "ring_holds": 0.911,
+    "simple": [
+     58.8,
+     139.5
+    ],
+    "steady_turn": [
+     89.8,
+     207.7
+    ],
+    "model": [
+     37.4,
+     126.9
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 90,
+    "n": 118490,
+    "aircraft": 1602,
+    "ring_holds": 0.898,
+    "simple": [
+     98.5,
+     268.5
+    ],
+    "steady_turn": [
+     195.3,
+     511.3
+    ],
+    "model": [
+     62.3,
+     250.1
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 120,
+    "n": 118671,
+    "aircraft": 1604,
+    "ring_holds": 0.892,
+    "simple": [
+     129.3,
+     444.9
+    ],
+    "steady_turn": [
+     291.6,
+     865.5
+    ],
+    "model": [
+     84.9,
+     416.0
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 180,
+    "n": 118003,
+    "aircraft": 1598,
+    "ring_holds": 0.896,
+    "simple": [
+     222.6,
+     1150.6
+    ],
+    "steady_turn": [
+     625.2,
+     2115.8
+    ],
+    "model": [
+     165.5,
+     1062.0
+    ]
+   },
+   {
+    "flight": "Cruising",
+    "ahead_s": 300,
+    "n": 115313,
+    "aircraft": 1587,
+    "ring_holds": 0.897,
+    "simple": [
+     481.5,
+     4129.2
+    ],
+    "steady_turn": [
+     1683.0,
+     6579.6
+    ],
+    "model": [
+     407.9,
+     3748.8
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 15,
+    "n": 27212,
+    "aircraft": 1242,
+    "ring_holds": 0.922,
+    "simple": [
+     24.6,
+     69.5
+    ],
+    "steady_turn": [
+     25.0,
+     67.6
+    ],
+    "model": [
+     24.0,
+     71.8
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 30,
+    "n": 35994,
+    "aircraft": 1277,
+    "ring_holds": 0.915,
+    "simple": [
+     54.2,
+     150.2
+    ],
+    "steady_turn": [
+     59.9,
+     150.9
+    ],
+    "model": [
+     41.4,
+     126.5
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 60,
+    "n": 40604,
+    "aircraft": 1308,
+    "ring_holds": 0.887,
+    "simple": [
+     166.0,
+     522.7
+    ],
+    "steady_turn": [
+     197.8,
+     562.9
+    ],
+    "model": [
+     101.0,
+     402.0
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 90,
+    "n": 40873,
+    "aircraft": 1317,
+    "ring_holds": 0.887,
+    "simple": [
+     349.2,
+     1262.6
+    ],
+    "steady_turn": [
+     428.8,
+     1397.4
+    ],
+    "model": [
+     202.6,
+     1002.6
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 120,
+    "n": 40739,
+    "aircraft": 1316,
+    "ring_holds": 0.891,
+    "simple": [
+     611.0,
+     2427.6
+    ],
+    "steady_turn": [
+     751.9,
+     2739.3
+    ],
+    "model": [
+     343.2,
+     2009.0
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 180,
+    "n": 40362,
+    "aircraft": 1304,
+    "ring_holds": 0.89,
+    "simple": [
+     1382.0,
+     6019.0
+    ],
+    "steady_turn": [
+     1698.5,
+     6787.6
+    ],
+    "model": [
+     750.0,
+     5147.2
+    ]
+   },
+   {
+    "flight": "Climbing or descending",
+    "ahead_s": 300,
+    "n": 39421,
+    "aircraft": 1282,
+    "ring_holds": 0.891,
+    "simple": [
+     4040.1,
+     16575.0
+    ],
+    "steady_turn": [
+     4856.2,
+     18620.3
+    ],
+    "model": [
+     2058.8,
+     13680.8
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 15,
+    "n": 25614,
+    "aircraft": 1114,
+    "ring_holds": 0.866,
+    "simple": [
+     40.2,
+     448.6
+    ],
+    "steady_turn": [
+     37.9,
+     179.0
+    ],
+    "model": [
+     59.9,
+     267.6
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 30,
+    "n": 31080,
+    "aircraft": 1138,
+    "ring_holds": 0.865,
+    "simple": [
+     119.7,
+     1348.5
+    ],
+    "steady_turn": [
+     123.9,
+     817.3
+    ],
+    "model": [
+     124.1,
+     681.9
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 60,
+    "n": 34806,
+    "aircraft": 1170,
+    "ring_holds": 0.867,
+    "simple": [
+     425.1,
+     3991.5
+    ],
+    "steady_turn": [
+     501.5,
+     3618.0
+    ],
+    "model": [
+     332.8,
+     2357.5
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 90,
+    "n": 34417,
+    "aircraft": 1165,
+    "ring_holds": 0.89,
+    "simple": [
+     1012.9,
+     7560.8
+    ],
+    "steady_turn": [
+     1258.8,
+     8263.2
+    ],
+    "model": [
+     711.9,
+     4828.5
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 120,
+    "n": 33886,
+    "aircraft": 1160,
+    "ring_holds": 0.894,
+    "simple": [
+     1899.0,
+     11744.7
+    ],
+    "steady_turn": [
+     2403.6,
+     13920.0
+    ],
+    "model": [
+     1243.1,
+     7608.7
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 180,
+    "n": 32698,
+    "aircraft": 1141,
+    "ring_holds": 0.889,
+    "simple": [
+     4503.7,
+     21663.4
+    ],
+    "steady_turn": [
+     5962.8,
+     26398.5
+    ],
+    "model": [
+     2636.2,
+     13730.3
+    ]
+   },
+   {
+    "flight": "Low or turning",
+    "ahead_s": 300,
+    "n": 30585,
+    "aircraft": 1126,
+    "ring_holds": 0.898,
+    "simple": [
+     12485.0,
+     43102.1
+    ],
+    "steady_turn": [
+     17225.8,
+     53032.5
+    ],
+    "model": [
+     6152.2,
+     27371.8
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 15,
+    "n": 70057,
+    "aircraft": 1789,
+    "ring_holds": 0.899,
+    "simple": [
+     28.7,
+     163.3
+    ],
+    "steady_turn": [
+     28.6,
+     101.7
+    ],
+    "model": [
+     31.7,
+     150.1
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 30,
+    "n": 95546,
+    "aircraft": 1803,
+    "ring_holds": 0.9,
+    "simple": [
+     55.9,
+     403.2
+    ],
+    "steady_turn": [
+     62.0,
+     315.6
+    ],
+    "model": [
+     49.7,
+     323.1
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 60,
+    "n": 193190,
+    "aircraft": 1801,
+    "ring_holds": 0.898,
+    "simple": [
+     78.5,
+     686.4
+    ],
+    "steady_turn": [
+     121.7,
+     753.4
+    ],
+    "model": [
+     56.7,
+     538.7
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 90,
+    "n": 193780,
+    "aircraft": 1796,
+    "ring_holds": 0.894,
+    "simple": [
+     139.2,
+     1634.2
+    ],
+    "steady_turn": [
+     276.4,
+     1953.2
+    ],
+    "model": [
+     98.7,
+     1243.7
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 120,
+    "n": 193296,
+    "aircraft": 1792,
+    "ring_holds": 0.892,
+    "simple": [
+     196.9,
+     2980.1
+    ],
+    "steady_turn": [
+     451.7,
+     3755.4
+    ],
+    "model": [
+     144.0,
+     2251.1
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 180,
+    "n": 191063,
+    "aircraft": 1785,
+    "ring_holds": 0.893,
+    "simple": [
+     378.5,
+     6681.1
+    ],
+    "steady_turn": [
+     1045.6,
+     8792.7
+    ],
+    "model": [
+     293.8,
+     4874.0
+    ]
+   },
+   {
+    "flight": "All",
+    "ahead_s": 300,
+    "n": 185319,
+    "aircraft": 1776,
+    "ring_holds": 0.896,
+    "simple": [
+     959.2,
+     16959.6
+    ],
+    "steady_turn": [
+     2998.1,
+     22573.3
+    ],
+    "model": [
+     762.9,
+     11621.5
+    ]
+   }
+  ]
+ }
+}

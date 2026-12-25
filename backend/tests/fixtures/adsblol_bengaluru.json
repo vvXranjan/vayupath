@@ -1,0 +1,10 @@
+{
+  "ac": [
+    {"alt_baro": 39475, "alt_geom": 41625, "baro_rate": 1600, "category": "A3", "emergency": "none", "flight": "DWC007  ", "geom_rate": 1216, "gs": 474.8, "hex": "5003fa", "lat": 9.940579, "lon": 75.568464, "messages": 4130, "mlat": [], "nac_p": 10, "nic": 8, "r": "T7-RAVI", "rc": 186, "roll": 0, "seen": 26, "seen_pos": 28.005, "squawk": "0667", "t": "GA6C", "tisb": [], "track": 317.13, "track_rate": 0, "true_heading": 314.36, "type": "adsb_icao", "version": 2},
+    {"alt_baro": 35700, "alt_geom": 37775, "baro_rate": -960, "category": "A3", "emergency": "none", "flight": "AXB494  ", "geom_rate": -928, "gs": 477, "hex": "801650", "lat": 12.10405, "lon": 75.841559, "messages": 2292, "mlat": [], "nac_p": 10, "nic": 8, "r": "VT-BXS", "rc": 186, "roll": 0.53, "seen": 0.3, "seen_pos": 0.331, "squawk": "2145", "t": "B38M", "tisb": [], "track": 146.54, "track_rate": 0, "true_heading": 151.75, "type": "adsb_icao", "version": 2},
+    {"alt_baro": "ground", "category": "A3", "flight": "IGO944Y ", "gs": 8.2, "hex": "801619", "lat": 13.205555, "lon": 77.686254, "messages": 58, "mlat": [], "nic": 8, "r": "VT-IQJ", "rc": 186, "seen": 4.8, "seen_pos": 4.77, "t": "A20N", "tisb": [], "true_heading": 300.94, "type": "adsb_icao", "version": 2}
+  ],
+  "msg": "No error",
+  "now": 1798115888000,
+  "total": 3
+}

@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="description" content="A live 3D map of aircraft over India that shows how sure it is about every position." />
+    <meta name="theme-color" content="#bcd5e1" />
+    <title>VayuPath: live flights over India in 3D</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='none' stroke='%23b0186a' stroke-width='3'/%3E%3Cpath d='M16 6l7 19-7-4-7 4z' fill='%231b2a4e'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <main id="map" aria-label="3D map of aircraft over India"></main>
+
+    <section id="block" aria-label="Status and search">
+      <h1>VayuPath</h1>
+      <p id="region">India and nearby airspace</p>
+      <p id="status" role="status" data-state="wait">Connecting to the flight feed</p>
+      <p id="age"></p>
+      <button id="ring" type="button" aria-expanded="false" aria-controls="check" hidden></button>
+      <button id="odd" type="button" aria-expanded="false" aria-controls="list" hidden></button>
+      <button id="tour-start" type="button">Take the 30-second tour</button>
+      <div id="find">
+        <label for="q">Find a flight or airport</label>
+        <input id="q" type="search" placeholder="IGO123 or Lucknow" autocomplete="off" spellcheck="false"
+          role="combobox" aria-expanded="false" aria-controls="hits" aria-autocomplete="list" />
+        <ul id="hits" role="listbox" hidden></ul>
+      </div>
+    </section>
+
+    <div id="tools">
+      <nav id="views" aria-label="Camera">
+        <button data-view="tilt" aria-pressed="true">3D</button>
+        <button data-view="top" aria-pressed="false">Above</button>
+        <button data-view="follow" aria-pressed="false" disabled>Follow</button>
+        <button data-view="cockpit" aria-pressed="false" disabled>Cockpit</button>
+      </nav>
+      <nav id="layers" aria-label="Map layers">
+        <button id="paths" aria-pressed="false">Flight paths</button>
+        <button id="replay" aria-pressed="false">Replay</button>
+        <button id="coverage" aria-pressed="false">Data gaps</button>
+        <button id="light">Light: auto</button>
+      </nav>
+    </div>
+
+    <aside id="paths-box" aria-label="Flight paths" hidden>
+      <h2>A day of flights</h2>
+      <div class="pick" role="group" aria-label="Which day">
+        <button id="paths-own" aria-pressed="true">Last 24 hours</button>
+        <button id="paths-sample" aria-pressed="false">22 December</button>
+      </div>
+      <p id="paths-text" role="status"></p>
+      <button id="paths-save" class="plain" disabled>Save as picture</button>
+      <p class="hint">To publish a picture, use 22 December. That data is openly licensed.</p>
+    </aside>
+
+    <section id="tour" aria-label="Introduction" hidden>
+      <p id="tour-text" aria-live="polite"></p>
+      <button id="tour-skip" type="button">Skip</button>
+    </section>
+
+    <aside id="legend" hidden>
+      <p id="legend-text"></p>
+    </aside>
+
+    <aside id="list" aria-label="Aircraft list" hidden>
+      <h2 id="list-title"></h2>
+      <p id="list-note"></p>
+      <ul id="list-rows"></ul>
+      <button id="list-close" class="plain" type="button">Close</button>
+    </aside>
+
+    <section id="tape" aria-label="Replay controls" hidden>
+      <button id="tape-play" type="button">Pause</button>
+      <output id="tape-time" for="tape-at"></output>
+      <input id="tape-at" type="range" aria-label="Replay time" min="0" max="1" step="10" />
+      <label>Speed <select id="tape-speed">
+        <option value="10">10×</option><option value="30" selected>30×</option><option value="60">60×</option><option value="120">120×</option>
+      </select></label>
+    </section>
+
+    <aside id="check" aria-label="Ring check" hidden>
+      <h2>Is the ring honest?</h2>
+      <p>The ring marks where an aircraft probably is. Each time a new position arrives, we check if it was inside the ring we were showing.</p>
+      <table>
+        <thead><tr><th scope="col">Flight</th><th scope="col">Inside</th><th scope="col">Checks</th></tr></thead>
+        <tbody id="check-rows"></tbody>
+      </table>
+      <p id="check-note"></p>
+      <p id="check-gain"></p>
+      <p id="check-one"></p>
+    </aside>
+
+    <section id="strip" aria-label="Selected aircraft" hidden></section>
+
+    <footer>
+      <p><span id="scale"></span> <span class="wide">Aircraft drawn larger than life.</span></p>
+      <p id="key" aria-label="Colour shows height, from ground level to 12 kilometres">Ground <i></i> 12 km</p>
+      <p>Not for navigation. <a id="credit" target="_blank" rel="noopener"></a></p>
+    </footer>
+    <noscript>This map needs JavaScript.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

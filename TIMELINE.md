@@ -1,0 +1,66 @@
+# Timeline
+
+What we did and when. Times are IST. Newest day last.
+
+## 24 December 2026
+
+| Time | What happened | Result |
+| --- | --- | --- |
+| 18:01 | Project started from the handoff | Goal: real-time 3D flights over India |
+| 18:02 | Checked OpenSky docs and terms | Public live use needs a written licence |
+| 18:04 | Measured live coverage from three sources | OpenSky 296, adsb.fi 239, adsb.lol 135 aircraft in one snapshot |
+| 18:04 | Created the project folder and saved the research | `docs/RESEARCH.md` |
+| 18:07 | Agreed the memo after two rounds of questions | `MEMO.md` |
+| 18:14 | Built the server: swappable sources, tracking, error measurement, coverage, flight log | 86 tests. One caught that Lakshadweep was outside every search circle. Fixed |
+| 18:18 | Built the 3D map and ran it in a browser with simulated aircraft | Found MapLibre 6 crashes with deck.gl when terrain is on. Pinned MapLibre 5 |
+| 18:20 | Tested with 500 simulated aircraft, then cut the feed on purpose | Labelled recording took over and live data came back by itself |
+| 18:24 | Tested mouse and phone taps | Taps never selected an aircraft. Fixed, then 8 of 8 worked |
+| 18:27 | Copied the project to the Desktop | Not yet run on the Mac with live data |
+| 18:32 | First live run on the Mac | 179 real aircraft and real map tiles. Loading was slow |
+| 18:38 | Fixed slow loading | Aircraft waited for all terrain tiles. In a slow-terrain test: 42 s before, 0.8 s after. Faster terrain host, busiest areas first |
+| 18:42 | Checked loading on the Mac | 184 aircraft with full terrain |
+| 18:49 | Studied the first 20 minutes of real data | Low or turning aircraft are far harder to predict than cruising ones. One ring for all held only 70% of them |
+| 18:55 | Built the ring check, with a ring for each kind of flight | 87% inside over 5,375 checks. Goal is 90%. Low or turning rose from 70% to 84% |
+| 18:55 | Saved a real 15-minute recording for demo mode | `data/demo.jsonl.gz` |
+| 19:07 | Found a hidden data fault | Some replies carry positions 6 to 12 s older than they claim. Fixing 6 of 175 replies cut the cruising 90th percentile error at 60 s from 1,279 m to 121 m |
+| 19:22 | Downloaded nine days of open archive data | About 30 GB streamed, only India kept |
+| 19:36 | The trained model beats the simple guess on two unseen days | Typical error at 60 s: 57 m against 78 m on 22 December. The ring holds 90%. See `docs/MODEL.md` |
+| 19:38 | Built replay, airport view, "worth a look" rules, clearer labels, hosting files | 150 tests pass. The container image is not built yet |
+| 19:49 | Installed this update on the Mac | |
+| 19:52 | Second live run on the Mac | Model, replay and restart all work. 192 aircraft in replay |
+| 19:53 | Made the app stop cleanly | Stopping with a viewer connected printed errors. Now it closes in under a second |
+| 19:54 | Live data had stopped | adsb.lol allows 500 requests a day and we had used them all. We had planned non-stop polling without measuring this limit |
+| 19:56 | Added adsb.fi for personal use, and daily-limit handling | The Mac now collects from adsb.fi. The public site will use adsb.lol within its limit, then a labelled recording |
+
+## 25 December 2026
+
+| Time | What happened | Result |
+| --- | --- | --- |
+| 09:55 | Checked the overnight run | 90,060 positions from 1,437 aircraft on adsb.fi. Gaps after midnight, probably the Mac sleeping |
+| 10:20 | Built the new look | Height-coloured arrows, day, dusk and night from the real sun, a day of flight paths, a 30-second tour |
+| 10:20 | Rough testing: garbage data, broken files, full disk, wrong clocks, 200 viewers, restarts | Found and fixed 6 weaknesses. The worst: one unexpected error could stop live data for good |
+| 10:20 | Added a browser test suite | 207 tests in all: 150 server, 37 page, 20 browser |
+| 10:24 | Installed on the Mac | |
+| 10:29 | Speed test on the Mac (M2, real map, small window) | 60 frames a second with 500 aircraft, and with 1,500. Slowest frame 20 ms with 500 |
+| 10:29 | Fixed: on small screens the details panel hid the followed aircraft | Now 208 tests |
+
+## Next
+
+- [x] Agree the memo
+- [x] Build Phase 1, plus most of Phase 2 (terrain, details, trails, cameras, search)
+- [x] First live run on the Mac
+- [x] Confirm loading is fast on the Mac
+- [x] Build the ring check
+- [ ] Test the ring check on 3 or more days, and on days not used to design it
+- [x] Check speed with 500 simulated aircraft on the Mac
+- [ ] Phase 0: collect 3 or more days of data, then run the report
+- [ ] Send the permission emails
+- [x] Save a real recording for demo mode
+- [ ] Phase 3: choose a free host, test that adsb.lol answers it, deploy (ask first)
+- [x] The correction model, compared with the baseline
+- [x] Replay, airport view and unusual-flight rules
+- [x] Hosting files and automatic tests
+- [x] New look: night mode, flight paths, tour
+- [x] See the new look on the Mac with real map tiles
+- [ ] Save the flight-path picture for the README and LinkedIn
+- [ ] Push to GitHub, which also builds the container for the first time
