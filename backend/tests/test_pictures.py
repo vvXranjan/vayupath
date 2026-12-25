@@ -1,10 +1,12 @@
 """NASA's pictures, with recorded answers. Nothing is sent to NASA from here."""
 
 import asyncio
+import time
 
 import httpx
 from fastapi.testclient import TestClient
 
+from vayupath import pictures
 from vayupath.app import create_app
 from vayupath.config import Settings
 from vayupath.pictures import BOX, INDIA, Pictures, tiles
@@ -36,6 +38,23 @@ async def test_a_picture_is_fetched_once_and_survives_a_restart(tmp_path):
     assert await gallery(tmp_path, server).get(*PATNA) == PNG
     assert len(server.asked) == 1
     assert not list(tmp_path.rglob("*.part"))
+
+
+async def test_a_damaged_or_stuck_file_is_fetched_again(tmp_path, monkeypatch):
+    kept = tmp_path / "lights" / "7" / "94_54.png"
+    kept.parent.mkdir(parents=True)
+    for damaged in (b"", b"<html>", b"\0" * 500):
+        kept.write_bytes(damaged)
+        assert await gallery(tmp_path, Nasa()).get(*PATNA) == PNG
+        assert kept.read_bytes() == PNG
+
+    def stuck(_):
+        time.sleep(0.4)
+        return b"late"
+
+    monkeypatch.setattr(pictures, "DISK_S", 0.05)
+    monkeypatch.setattr("pathlib.Path.read_bytes", stuck)
+    assert await gallery(tmp_path, Nasa()).get(*PATNA) == PNG
 
 
 async def test_a_wrong_answer_is_not_kept(tmp_path):

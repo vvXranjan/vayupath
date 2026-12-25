@@ -15,7 +15,10 @@ import { type Moment, send, write } from "./share";
 import { Sound } from "./sound";
 import { isDark, type LightMode } from "./theme";
 import { TOWERS } from "./towers";
+import { newsText, notify, want, wanted, Watch } from "./alerts";
 import { partOfDay } from "./heavens";
+import { delayWords, inWords as reportWords, sight, weatherWords } from "./reports";
+import { SkyView } from "./skyview";
 import { overhead, where } from "./overhead";
 import { cityOf, distanceKm, minutesLeft } from "./trip";
 import type { MapView, View } from "./view";
@@ -95,6 +98,13 @@ export class Panel {
       document.querySelector('meta[name="theme-color"]')!.setAttribute("content", isDark(night) ? "#0b1126" : "#bcd5e1");
     };
     this.lightSwitch();
+    view.reports.start();
+    $("haze").addEventListener("click", () => {
+      view.realHaze = !view.realHaze;
+      $("haze").setAttribute("aria-pressed", String(view.realHaze));
+      this.say(view.realHaze ? "Haze and low cloud as the nearest airport reports them." : "Clear air. The real view would be hazier.");
+    });
+    $("list-sky").addEventListener("click", () => void this.sky.start());
     $("near-me").addEventListener("click", () => this.nearMe());
     this.rest();
     $("side").addEventListener("click", () => {
@@ -394,6 +404,8 @@ export class Panel {
     this.view.setLight();
     this.clock();
     this.skyNote();
+    this.alerts();
+    $("haze").hidden = !this.view.seated || !this.view.below;
     this.status();
     this.list();
     this.listen();
@@ -575,12 +587,12 @@ export class Panel {
   }
 
   /** A short message that goes away by itself. */
-  say(text: string): void {
+  say(text: string, ms = 3500 + text.length * 45): void {
     if (!text) return;
     put($("said"), text);
     $("said").hidden = false;
     clearTimeout(this.saidTimer);
-    this.saidTimer = window.setTimeout(() => ($("said").hidden = true), 3500 + text.length * 45);
+    this.saidTimer = window.setTimeout(() => ($("said").hidden = true), ms);
   }
 
   /** Shows only the aircraft that pass the filter. An open answer or a selection comes first. */
@@ -730,9 +742,18 @@ export class Panel {
     if (long) rows.push({ key: long.report.hex, title: "Longest flight", side: `${whole.format(Math.round(flightKm(long) / 10) * 10)} km`, small: [name(long), wayText(long)].filter(Boolean).join(", ") });
     const busy = [...everywhere(movers, now)].map(([code, v]) => ({ a: AIRPORTS.find((x) => x.code === code)!, n: v.length })).filter((x) => x.n).sort((x, y) => y.n - x.n).slice(0, 4);
     if (busy.length) rows.push({ key: "", title: "Busiest airports" }, ...busy.map(({ a, n }) => ({ key: `airport:${a.code}`, title: a.name, side: `${n} aircraft` })));
+    if (!this.replay) {
+      const { reports, delays } = this.view.reports;
+      const slow = AIRPORTS.filter((a) => (delays[a.code]?.minutes ?? 0) >= 4).sort((a, b) => delays[b.code].minutes - delays[a.code].minutes)[0];
+      if (slow) rows.push({ key: `airport:${slow.code}`, title: "Longest wait to land", side: `about ${Math.round(delays[slow.code].minutes)} min`, small: slow.name });
+      const worst = AIRPORTS.map((a) => ({ a, r: this.view.reports.near(a.lat, a.lon, now)?.report })).filter((x) => reports.length && x.r?.visibility != null && x.r.visibility < 1500)
+        .sort((x, y) => x.r!.visibility! - y.r!.visibility!)[0];
+      if (worst) rows.push({ key: `airport:${worst.a.code}`, title: "Poorest sight", side: sight(worst.r!.visibility!), small: [worst.a.name, weatherWords(worst.r!.weather)].filter(Boolean).join(", ") });
+    }
     const { flights, airports } = this.saved;
     if (flights.length || airports.length) {
       rows.push({ key: "", title: "Saved by you" });
+      if (flights.length) rows.push({ key: "alerts", title: "Alert me", side: this.alertsOn ? "On" : "Off" });
       for (const f of flights) {
         // The flight, whatever aircraft flies it today.
         const m = movers.find((x) => x.report.callsign === f.callsign);
@@ -776,7 +797,43 @@ export class Panel {
     if (focused) ul.querySelector<HTMLElement>(`[data-row="${focused}"]`)?.focus();
   }
 
+  private readonly sky = new SkyView(
+    () => ({ here: this.me ?? { lat: 28.6, lon: 77.2 }, movers: this.data.aircraft.values(), now: this.data.now() }),
+    (hex) => this.go(hex),
+  );
+  private readonly watch = new Watch();
+  private alertsOn = wanted();
+
+  /** News about saved flights, while this page is open somewhere. */
+  private alerts(): void {
+    if (!this.alertsOn || this.replay || !this.feed.connected || this.feed.meta?.mode === "recording") return;
+    const news = this.watch.look(this.saved.flights.map((f) => f.callsign), this.feed.aircraft.values(), this.feed.now(), (m) => this.view.tripOf(m));
+    if (!news.length) return;
+    const texts = news.map((n) => {
+      const m = this.feed.aircraft.get(n.hex);
+      const text = newsText(n, m ? wayText(m) : "");
+      notify(text, () => this.go(n.hex));
+      return text;
+    });
+    this.say(texts.slice(0, 3).join(" "), 12_000);
+  }
+
+  private async switchAlerts(): Promise<void> {
+    this.alertsOn = !this.alertsOn;
+    want(this.alertsOn);
+    this.nowPanel();
+    if (!this.alertsOn) return this.say("Alerts are off.");
+    let outside = false;
+    try {
+      outside = "Notification" in window && (Notification.permission === "granted" || (Notification.permission === "default" && (await Notification.requestPermission()) === "granted"));
+    } catch {
+      // Not allowed here. The page can still tell.
+    }
+    this.say(`Alerts are on, as long as this page stays open${outside ? "" : ". Your browser shows them only on this page"}.`, 7000);
+  }
+
   private go(key: string): void {
+    if (key === "alerts") return void this.switchAlerts();
     if (key === "land") return void this.landing.start();
     if (key.startsWith("gone:")) return this.say(`We do not hear ${key.slice(5)} now. It stays on your list.`);
     const airport = !key.startsWith("airport:") ? undefined : AIRPORTS.find((a) => a.code === key.slice(8));
@@ -804,14 +861,21 @@ export class Panel {
 
   private skyNote(): void {
     const { on, sky } = this.view.weather;
+    const { seated, below } = this.view;
     // The view from a seat uses the cloud picture too, whatever the Weather button says.
-    $("credit-sky").hidden = !on && !(this.view.seated && this.view.weather.sheet);
+    const clouds = on || (seated && !!this.view.weather.sheet);
+    const mist = seated && this.view.realHaze && below && below.report.visibility !== null ? below : null;
+    $("credit-sky").hidden = !clouds && !mist;
     const at = (t: number) => hour.format(t * 1000);
-    const parts = [
-      sky.clouds !== null ? `High clouds at ${at(sky.clouds)}` : sky.loading ? "" : "No cloud picture",
-      sky.rain !== null ? `rain at ${at(sky.rain)} IST. Darker where no radar looks.` : sky.loading ? "" : "no rain picture.",
-    ].filter(Boolean);
-    put($("sky-text"), parts.length ? parts.join(", ") : "Loading the weather.");
+    const parts: string[] = [];
+    if (clouds) parts.push(sky.clouds !== null ? `High clouds at ${at(sky.clouds)}` : sky.loading ? "" : "No cloud picture");
+    if (on) parts.push(sky.rain !== null ? `rain at ${at(sky.rain)} IST, darker where no radar looks` : sky.loading ? "" : "no rain picture");
+    if (mist) {
+      const a = AIRPORTS.find((x) => distanceKm(x.lat, x.lon, mist.report.lat, mist.report.lon) < 15);
+      parts.push(`${a?.name ?? mist.report.station} at ${at(mist.report.at)}: one can see ${sight(mist.report.visibility!)}`);
+    }
+    const said = parts.filter(Boolean);
+    put($("sky-text"), said.length ? `${said.join(", ")}.` : "Loading the weather.");
   }
 
   /** Where we are now, as a link. */
@@ -959,6 +1023,15 @@ export class Panel {
     let rows: [string, string, string][];
     const airport = typeof this.listing === "object" ? this.listing : null;
     $("list-over").hidden = !airport;
+    $("list-sky").hidden = this.listing !== "me";
+    const { reports } = this.view;
+    const seen = airport && reports.near(airport.lat, airport.lon, this.data.now());
+    const words = seen ? reportWords(seen.report) : "";
+    $("list-weather").hidden = !words;
+    if (seen) put($("list-weather"), `Weather at ${hour.format(seen.report.at * 1000)}: ${words}`);
+    const delay = airport && !this.replay ? reports.delays[airport.code] : undefined;
+    $("list-delay").hidden = !delay;
+    if (delay) put($("list-delay"), delayWords(delay));
     $("list-land").hidden = !airport;
     $("list-save").hidden = !airport;
     $("list-tower").hidden = !airport || !TOWERS.some((t) => t.code === airport.code);
@@ -974,7 +1047,10 @@ export class Panel {
       const visits = everywhere(this.data.aircraft.values(), this.data.now());
       rows = AIRPORTS.map((a) => ({ a, n: visits.get(a.code)!.length }))
         .sort((x, y) => y.n - x.n || x.a.name.localeCompare(y.a.name))
-        .map(({ a, n }) => [`airport:${a.code}`, `${a.name} (${a.code})`, n ? `${n} aircraft` : "Quiet"]);
+        .map(({ a, n }) => {
+          const lost = this.replay ? 0 : Math.round(reports.delays[a.code]?.minutes ?? 0);
+          return [`airport:${a.code}`, `${a.name} (${a.code})`, (n ? `${n} aircraft` : "Quiet") + (lost >= 4 ? `, ${lost} min wait` : "")];
+        });
     } else if (this.listing === "me") {
       if (!this.me) return;
       const found = overhead(this.me, this.data.aircraft.values(), this.data.now());

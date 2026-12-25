@@ -17,6 +17,7 @@ Most flight maps draw each aircraft as if its position were exact. It is not: po
 | Is the aircraft inside the ring we draw? | **93%**, goal 90% | 96,399 live checks on 666 aircraft, 25 December 2026, 21:20 IST | Aircraft that went silent are not counted. Low or turning ones: 91% |
 | Is the probable destination right? | **96%** of those shown | 6,968 moments on 25 December 2026. 9% of routes were hidden as doubtful | "Right" means our own landing detection agreed |
 | Is the guessed landing airport right? | **95%** within 10 minutes of landing, **84%** overall | 588 aircraft that landed on 25 December 2026 | One day only. 1,189 guesses could not be checked |
+| Does "minutes lost before landing" warn the next pilot? | **Only weakly** | 142 cases, 17 to 22 December 2026. After an hour with a median of 7 minutes or more, the next arrivals lost 5 | It looks back at the last hour. It is not a forecast, and not a timetable delay |
 | Is the language model for questions right? | **Not measured** | Needs a key, then `./run.sh ask-check` | Nothing yet |
 
 ### What is real, what is guessed, what is invented
@@ -28,6 +29,7 @@ Most flight maps draw each aircraft as if its position were exact. It is not: po
 | Time in India, and the place of the sun, moon and 58 bright stars. Checked in the tests against eclipses and the pole star | Height of the clouds, from how cold they look to Meteosat | The exact shape of each cloud |
 | Where there is cloud, from Meteosat's last hourly picture. Low cloud and fog hardly show | Height of 20 of the 22 control towers | Colours of the sky, painted by eye after photos |
 | How bright each town is at night, from NASA (2016) | | Engine sound |
+| Wind, sight, cloud and temperature at about 22 airports, from their own weather reports (METAR). Usually under an hour old | Mist between airports: the nearest report is used, and fades out with distance | How the mist looks |
 | Runways, taxiways, buildings, roads and 22 towers, from OpenStreetMap | Runway and taxiway lamps, by the usual international pattern | |
 
 ### Positions in detail
@@ -132,6 +134,10 @@ adsb.lol -> poller (one process) -> tracker -> live stream (SSE) -> browser
 - **Ask the map.** Type a question in the search box. Rules read simple wording. Anything else goes to a language model, if the server has a key (`VAYU_LLM_KEY`). The model only fills in a strict form, and plain code finds the answer (`backend/vayupath/ask.py`, `frontend/src/ask.ts`). It never sees the aircraft and never writes text on the page. The page always shows how the question was read.
 - **Share.** Copies a link to the same aircraft, view and place. If the flight has ended, the link says so.
 - **Weather.** High clouds from Meteosat, one picture an hour, fetched once by our server for everyone. Rain from RainViewer's radar, every 10 minutes. The footer gives both times.
+- **Airport weather.** About 22 Indian airports publish reports, and some stop at night. Our server asks once for all viewers, every 10 minutes (`backend/vayupath/metar.py`). Reports older than 2 hours are dropped. The mist you see from a seat follows the nearest report. "Real haze" turns that off.
+- **Waiting to land.** For each airport, how many minutes recent arrivals lost between 75 and 12 km out, against a quick arrival from the same side (`backend/vayupath/delays.py`). The quick times come from 5,134 landings on 2 to 14 December 2026. It needs 4 landings in the last hour, otherwise it says nothing. One rule serves every airport, and Delhi had no arrivals in the data it came from, so Delhi's minutes are less certain. Mumbai rarely has enough landings we can measure.
+- **Alerts.** Press "Alert me" on a saved flight. You hear when it appears, when it is about to land and when it has landed. If nobody hears the landing, you are not told. Only while the page is open, because there is no account and no push server.
+- **Point at the sky.** Names the aircraft where you hold your phone. Phones allow this only on a secure (https) address. On a computer, drag to look around. A phone compass can be well off, so you can line it up with the sun or moon. **Not yet tested on a real phone.**
 - **Sound.** Engine and cabin noise made in the browser from the aircraft's speed and climb. No recordings. Off until you press it.
 - **Heights are above the sea.** GPS heights in India read 20 to 105 metres too low, because GPS measures from a smooth model of the Earth. The page corrects this with the EGM96 model (`frontend/src/sea.ts`), so landing aircraft meet the runway.
 - **A day of flight paths.** Draws the last 24 hours of your own log, or a full sample day (22 December 2026) from the adsb.lol archive. `ml/make_routes.py` makes the sample.
@@ -149,8 +155,8 @@ adsb.lol -> poller (one process) -> tracker -> live stream (SSE) -> browser
 - The airport list is guessed from height, climb and direction. There are no flight plans, only the usual route of each callsign, which can be out of date.
 - Replay needs the flight log. A free host that wipes its disk on restart will lose it.
 - Errors are measured only for aircraft that were heard again. Aircraft that vanish are not counted, so the true error is probably somewhat higher.
-- On the map, clouds lie flat on the ground. From a seat they are one layer at a guessed height, moved a little if it would be at our own height. Low cloud and fog hardly show, so a clear view can be wrong.
-- Haze is always the same. The app does not know the real visibility.
+- On the map, clouds lie flat on the ground. From a seat they are one layer at a guessed height, moved a little if it would be at our own height. Low cloud and fog hardly show to a satellite.
+- Mist is only known near an airport with a fresh report. Elsewhere the haze is a fixed, ordinary one.
 - The town lights are from 2016. Newer suburbs are too dark.
 - Rain is only known where a radar looks. The rest is shaded a little darker.
 - The language model has not been scored yet. That needs a key.
@@ -189,6 +195,8 @@ cd frontend && npm ci && npm test && npm run build
 npx playwright install chromium && npm run e2e
 ```
 
+`e2e/stress.spec.ts` tries to break the page: 1,000 random clicks and moves, broken messages, aircraft that vanish while you ride in them, 0 and 1,000 aircraft, a graphics card reset, odd screen sizes, wrong clocks, and models and services that do not answer.
+
 Tests make no network calls. The browser tests block every outside map host and use the simulator. They cover a lost server, missing 3D support, blocked storage, hostile text, phones and accessibility, in Chromium only. The server and the browser are checked against the same movement and ring cases in `shared/`.
 
 ## Credits
@@ -203,6 +211,7 @@ Tests make no network calls. The browser tests block every outside map host and 
 - With a key: Powered by Esri. Esri, Vantor, Earthstar Geographics, and the GIS User Community
 - Terrain: [Mapterhorn](https://mapterhorn.com/attribution)
 - Clouds: contains modified EUMETSAT Meteosat data 2026, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Only pictures taken on the hour are used, because only those are free
+- Airport weather: [Aviation Weather Center](https://aviationweather.gov), NOAA National Weather Service
 - Rain: [RainViewer](https://www.rainviewer.com), for personal, educational and small community use
 - Routes: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data), CC0 1.0
 - Sea level: EGM96, NGA and NASA

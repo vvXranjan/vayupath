@@ -18,7 +18,7 @@ async function open(page: Page): Promise<string[]> {
   return problems;
 }
 const state = (page: Page, code: string) => page.evaluate(`(() => { const { feed, view, panel } = vayu; return ${code}; })()`);
-const sit = (page: Page, seat: string) => state(page, `(() => { panel.select([...feed.aircraft.values()].find((m) => !m.report.ground && m.report.alt > 8000).report.hex); view.setView("${seat}"); })()`);
+const sit = (page: Page, seat: string) => state(page, `(() => { panel.select([...feed.aircraft.values()].sort((a, b) => b.report.t - a.report.t).find((m) => !m.report.ground && m.report.alt > 8000).report.hex); view.setView("${seat}"); })()`);
 
 test("the clock shows Indian time and the light follows the sun", async ({ page }) => {
   const problems = await open(page);

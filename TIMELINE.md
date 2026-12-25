@@ -87,6 +87,13 @@ What we did and when. Times are IST. Newest day last.
 | 21:41 | Fixed: a plane 5 km from landing showed 10 minutes left | Time left with under 120 km to go: half within 4 minutes, 9 in 10 within 10 |
 | 21:41 | README: what is measured, what is guessed and what is invented | With samples, dates and limits. No promise of 100% |
 | 21:41 | All tests pass | 444: 214 server, 163 page, 67 browser |
+| 23:00 | Airport weather, and mist from the seats that follows it | From official reports, about 22 airports. Older than 2 hours is dropped |
+| 23:00 | Minutes that arrivals lose before landing, for each airport | Recorded 24 and 25 December: Delhi 9 at the median, Bengaluru 3. It looks back, it is not a forecast |
+| 23:00 | Alerts for saved flights | Only while the page is open |
+| 23:00 | Point at the sky | On a phone it needs https, so not before the site is online. Not tested on a real phone |
+| 23:00 | Tried to break the site | 1,040 random actions, broken messages, 0 and 1,000 aircraft, graphics reset, wrong clocks, 7 minutes with 4 server kills |
+| 23:00 | Fixed: broken server message, graphics reset, damaged or stuck picture file | Each now has a test, except the stuck file on iCloud itself |
+| 23:00 | All tests pass | 538: 266 server, 188 page, 84 browser |
 
 ## Next
 
@@ -111,9 +118,12 @@ What we did and when. Times are IST. Newest day last.
 - [ ] See all four GitHub checks green after the next push
 - [x] See the satellite ground on the Mac, after a restart
 - [x] Push the new views
-- [ ] Push the cabin, airports, ground, features, towers and night update
+- [x] Push the cabin, airports, ground, features, towers, night and sky update
+- [ ] Push airport weather, waiting, alerts, sky view and the fixes
 - [ ] Make a free ArcGIS key and check the sharp pictures
 - [x] See the weather on the Mac
 - [x] See real routes on the Mac
-- [ ] Restart, then check that zooming is smooth
+- [ ] Restart for airport weather and waiting times
+- [ ] Move the project out of the Desktop folder, because iCloud takes files away
+- [ ] Try Point at the sky on a real phone, once online
 - [ ] Make a free language model key and run `./run.sh ask-check`

@@ -17,6 +17,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from vayupath import history
 from vayupath.ask import LONGEST, Asker, AskError
 from vayupath.config import Settings
+from vayupath.metar import AirportWeather
 from vayupath.pictures import LAYERS, Pictures
 from vayupath.routes import Routes
 from vayupath.service import Service
@@ -80,9 +81,11 @@ def create_app(
     clouds: Clouds | None = None,
     asker: Asker | None = None,
     pictures: Pictures | None = None,
+    airport_weather: AirportWeather | None = None,
 ) -> FastAPI:
     settings = settings or Settings()
     sky = clouds or (Clouds() if settings.weather else None)
+    reports = airport_weather or (AirportWeather() if settings.weather else None)
     gallery = pictures or (Pictures(settings.data_dir / "pictures") if settings.pictures else None)
     reader = asker or Asker(
         settings.llm_url,
@@ -113,6 +116,8 @@ def create_app(
             await task
         await svc.close()
         await reader.close()
+        if reports:
+            await reports.close()
         if gallery:
             await gallery.close()
         if sky:
@@ -177,6 +182,14 @@ def create_app(
             media_type="image/jpeg",
             headers={"Cache-Control": "public, max-age=86400, immutable"},
         )
+
+    @app.get("/api/airports")
+    async def airports_now(request: Request) -> dict:
+        """The latest weather report and the time lost before landing, airport by airport."""
+        svc: Service = request.app.state.service
+        weather = reports.look() if reports else {"reports": [], "loading": False}
+        live = svc.current is svc.main
+        return weather | {"delays": svc.delays.summary(svc.clock()) if live else {}}
 
     @app.get("/api/pictures/{layer}/{z}/{x}/{y}")
     async def picture(layer: str, z: int, x: int, y: int) -> Response:

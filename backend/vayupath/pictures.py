@@ -38,6 +38,7 @@ INDIA = (67.0, 6.0, 98.0, 36.0)
 MAX_BYTES = 1_000_000
 AT_ONCE = 6
 REST_S = 60.0
+DISK_S = 3.0
 
 
 def tiles(box: tuple[float, float, float, float], z: int) -> tuple[range, range]:
@@ -83,8 +84,13 @@ class Pictures:
     async def get(self, layer: str, z: int, x: int, y: int) -> bytes | None:
         """The picture, or None when it cannot be had now. Many asking at once cost one request."""
         path = self.folder / layer / str(z) / f"{x}_{y}.{LAYERS[layer][1]}"
-        with contextlib.suppress(OSError):
-            return await asyncio.to_thread(path.read_bytes)
+        # A damaged file is fetched again. So is one the disk does not hand over in time, as when
+        # iCloud has moved it off the computer.
+        with contextlib.suppress(OSError, TimeoutError):
+            async with asyncio.timeout(DISK_S):
+                kept = await asyncio.to_thread(path.read_bytes)
+            if kept.startswith(LAYERS[layer][3]):
+                return kept
         key = (layer, z, x, y)
         task = self._busy.get(key)
         if task is None:

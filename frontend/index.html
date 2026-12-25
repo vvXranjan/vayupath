@@ -62,6 +62,7 @@
       <section id="seat" aria-label="Looking around" hidden>
         <p id="seat-help"></p>
         <button id="side" type="button" hidden>Other side</button>
+        <button id="haze" type="button" aria-pressed="true" hidden>Real haze</button>
         <button id="sound" type="button" aria-pressed="false">Sound</button>
       </section>
     </div>
@@ -115,13 +116,24 @@
     <aside id="list" aria-label="Aircraft list" hidden>
       <h2 id="list-title"></h2>
       <p id="list-note"></p>
+      <p id="list-weather" hidden></p>
+      <p id="list-delay" hidden></p>
       <ul id="list-rows"></ul>
+      <button id="list-sky" class="plain" type="button" hidden>Point at the sky</button>
       <button id="list-over" class="plain" type="button" hidden></button>
       <button id="list-tower" class="plain" type="button" hidden>View from the tower</button>
       <button id="list-land" class="plain" type="button" hidden>Watch the next landing</button>
       <button id="list-save" class="plain" type="button" aria-pressed="false" hidden>Save</button>
       <button id="list-close" class="plain" type="button">Close</button>
     </aside>
+
+    <section id="sky" role="dialog" aria-label="Aircraft in the sky" hidden>
+      <video id="sky-video" playsinline muted hidden></video>
+      <canvas id="sky-canvas" role="img" aria-label="Aircraft in the sky"></canvas>
+      <p id="sky-note" role="status"></p>
+      <button id="sky-camera" type="button">Camera on</button>
+      <button id="sky-close" type="button">Close</button>
+    </section>
 
     <section id="tape" aria-label="Replay controls" hidden>
       <button id="tape-play" type="button">Pause</button>

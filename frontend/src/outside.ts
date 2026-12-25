@@ -39,6 +39,10 @@ export interface Outside {
   clouds: Sheet | null;
   /** Metres above the sea of the cloud tops here. */
   cloudTop: number;
+  /** Cover reported by the airport below, from 0 to 1. It counts where the satellite sees less. */
+  cover: number;
+  /** How far one can see near the ground in metres, from the nearest airport. Null when not known. */
+  sight: number | null;
   /** An airport has its own lamps, so no invented ones: metres east and north of the camera, and size. */
   spare: readonly [number, number, number];
   dots: number;
@@ -55,7 +59,7 @@ const COMMON = `#version 300 es
 precision highp float;
 in vec3 ray; out vec4 result;
 uniform vec3 zenith, middle, away, toward, lit, shade, sun, moon;
-uniform float night, alt, land, cloudTop, hasClouds; uniform vec2 drift, cloudAt, cloudScale;
+uniform float night, alt, land, cloudTop, hasClouds, coverHere, thick, deep; uniform vec2 drift, cloudAt, cloudScale;
 uniform sampler2D clouds;
 vec3 horizon(vec2 d) {
   float k = 0.5 + 0.5 * dot(normalize(d + 1e-5), normalize(sun.xy + 1e-5));
@@ -76,11 +80,15 @@ float billow(vec2 p, int n) {
   for (int i = 0; i < n; i++) { sum += a * noise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 7.3; a *= 0.5; }
   return sum;
 }
+/** Mist lies on the ground and gets thinner with height. This is how much a ray is dimmed by it. */
+float mistDown(float down) { return thick * deep * (1.0 - exp(-max(alt - land, 1.0) / deep)) / max(down, 1e-4); }
+float mistUp(float up) { return thick * deep * exp(-max(alt - land, 0.0) / deep) / max(up, 0.004); }
+vec3 mistColour(vec3 low) { return mix(low, vec3(dot(low, vec3(0.33))), 0.35) + night * vec3(0.045, 0.038, 0.030); }
 /** Colour and cover of the cloud layer where this ray meets it. en is metres from the camera. */
 vec4 cloud(vec2 en, float far, bool above) {
   vec2 uv = cloudAt + en * cloudScale;
-  if (hasClouds < 0.5 || any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) return vec4(0.0);
-  float cover = texture(clouds, uv).a;
+  float cover = coverHere * smoothstep(60000.0, 30000.0, far);
+  if (hasClouds > 0.5 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0)))) cover = max(cover, texture(clouds, uv).a);
   if (cover < 0.04) return vec4(0.0);
   vec2 p = (en + drift) / 5200.0;
   int fine = far > 60000.0 ? 3 : 6;
@@ -124,6 +132,7 @@ void main() {
     vec4 k = cloud(d.xy / 1.0 * far, far, true);
     c = mix(c, mix(k.rgb, low, 1.0 - exp(-far / 90000.0)), k.a * 0.92);
   }
+  c = mix(c, mistColour(low), 1.0 - exp(-mistUp(up)));
   result = vec4(c, 1.0);
 }`;
 const HAZE = `${COMMON}
@@ -135,7 +144,12 @@ void main() {
   float far = (alt - land) / -d.z;
   float fog = 1.0 - exp(-far / mix(170000.0, 100000.0, night));
   fog = max(fog, smoothstep(-0.03, 0.0, d.z)) * 0.96;
-  if (deck < 0.5) { result = vec4(low * fog, fog); return; }
+  if (deck < 0.5) {
+    float mist = 1.0 - exp(-mistDown(-d.z));
+    vec3 c = mix(low * fog, mistColour(low), mist);
+    result = vec4(c, mist + (1.0 - mist) * fog);
+    return;
+  }
   float t = (alt - cloudTop) / -d.z;
   vec4 k = cloud(d.xy * t, t, false);
   vec3 top = mix(k.rgb, low, 1.0 - exp(-t / 120000.0));
@@ -146,7 +160,7 @@ const LAMPS = `#version 300 es
 precision highp float; precision highp int;
 uniform sampler2D lights; uniform vec3 look, side, top; uniform vec2 lens, shift;
 uniform ivec2 first; uniform vec2 rest; uniform int across; uniform float cell, inner, down, dots, night;
-uniform vec2 lightAt, lightScale; uniform vec3 spare;
+uniform vec2 lightAt, lightScale; uniform vec3 spare; uniform float dim;
 out vec4 glow;
 uint mixUp(uvec2 q) { q *= uvec2(1597334673u, 3812015801u); uint n = (q.x ^ q.y) * 1597334673u; n ^= n >> 15; return n * 2246822519u; }
 float part(uint n, int k) { return float((n >> (k * 8)) & 255u) / 255.0; }
@@ -174,20 +188,20 @@ void main() {
   float strong = part(m, 0); strong *= strong; strong *= strong;
   float tone = part(m, 1);
   vec3 colour = tone < 0.52 ? vec3(1.0, 0.66, 0.30) : tone < 0.80 ? vec3(1.0, 0.86, 0.62) : tone < 0.97 ? vec3(0.86, 0.93, 1.0) : tone < 0.99 ? vec3(1.0, 0.25, 0.2) : vec3(0.35, 1.0, 0.6);
-  float air = exp(-length(p) / 85000.0);
+  float air = exp(-length(p) * (1.0 / 85000.0 + dim));
   glow = vec4(colour, (0.5 + 0.9 * strong + 0.3 * town) * air * show * night);
   gl_PointSize = dots * (1.7 + 2.4 * strong + 1.4 * smoothstep(9000.0, 800.0, z));
   gl_Position = vec4(q, 0.0, 1.0);
 }`;
 const STAR = `#version 300 es
-layout(location=0) in vec4 star; uniform vec3 look, side, top; uniform vec2 lens, shift; uniform float dots, night; out vec4 glow;
+layout(location=0) in vec4 star; uniform vec3 look, side, top; uniform vec2 lens, shift; uniform float dots, night, dim; out vec4 glow;
 void main() {
   float z = dot(star.xyz, look);
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; glow = vec4(0.0);
   if (z < 0.05 || star.z < 0.01) return;
   vec2 q = vec2(dot(star.xyz, side), dot(star.xyz, top)) / (z * lens) + shift;
   float power = pow(2.512, -star.w * 0.55);
-  glow = vec4(0.88, 0.93, 1.0, clamp(power * 1.1, 0.0, 1.0) * smoothstep(0.55, 1.0, night) * smoothstep(0.01, 0.12, star.z));
+  glow = vec4(0.88, 0.93, 1.0, clamp(power * 1.1, 0.0, 1.0) * smoothstep(0.55, 1.0, night) * smoothstep(0.01, 0.12, star.z) * exp(-dim / max(star.z, 0.01)));
   gl_PointSize = dots * clamp(1.4 + power * 1.5, 1.4, 4.0);
   // As far away as anything can be, so hills hide them.
   gl_Position = vec4(q, 1.0, 1.0);
@@ -269,6 +283,8 @@ export class OutsideLayer implements maplibregl.CustomLayerInterface {
       gl.uniform1f(this.u(gl, "night"), s.night);
     };
     this.gl = gl;
+    const mist = mistOf(s.sight);
+    const up = Math.max(8, s.alt - s.land);
     const clouds = s.clouds && this.sheet(gl, "clouds", s.clouds, 0);
     const air = (p: Program, deck = 0) => {
       begin(p);
@@ -280,6 +296,9 @@ export class OutsideLayer implements maplibregl.CustomLayerInterface {
       gl.uniform1f(this.u(gl, "land"), s.land);
       gl.uniform1f(this.u(gl, "cloudTop"), s.cloudTop);
       gl.uniform1f(this.u(gl, "hasClouds"), clouds ? 1 : 0);
+      gl.uniform1f(this.u(gl, "coverHere"), s.cover);
+      gl.uniform1f(this.u(gl, "thick"), mist.thick);
+      gl.uniform1f(this.u(gl, "deep"), mist.deep);
       gl.uniform1i(this.u(gl, "clouds"), 0);
       // The pattern belongs to the ground, so it slides past as we fly.
       gl.uniform2f(this.u(gl, "drift"), (s.at[0] * s.world) % 1e6, (-s.at[1] * s.world) % 1e6);
@@ -299,6 +318,7 @@ export class OutsideLayer implements maplibregl.CustomLayerInterface {
     air(this.programs.sky);
     if (s.night > 0.55 && this.starSheet) {
       begin(this.programs.stars);
+      gl.uniform1f(this.u(gl, "dim"), mist.thick * mist.deep * Math.exp(-up / mist.deep));
       gl.uniform1f(this.u(gl, "dots"), s.dots);
       gl.bindVertexArray(this.starSheet.vao);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.starSheet.buffer);
@@ -311,7 +331,9 @@ export class OutsideLayer implements maplibregl.CustomLayerInterface {
       begin(this.programs.lamps);
       gl.uniform1i(this.u(gl, "lights"), 1);
       gl.uniform1i(this.u(gl, "across"), ACROSS);
-      gl.uniform1f(this.u(gl, "down"), Math.max(8, s.alt - s.land));
+      gl.uniform1f(this.u(gl, "down"), up);
+      // Lamps are seen further than unlit things, by about two times.
+      gl.uniform1f(this.u(gl, "dim"), (0.5 * mist.thick * mist.deep * (1 - Math.exp(-up / mist.deep))) / up);
       gl.uniform1f(this.u(gl, "dots"), s.dots);
       this.vec3("spare", s.spare);
       this.onSheet(gl, "lightAt", "lightScale", s, s.lights);
@@ -327,7 +349,7 @@ export class OutsideLayer implements maplibregl.CustomLayerInterface {
         inner = ACROSS * metres * 0.5;
       }
     }
-    if (clouds && s.cloudTop < s.alt - 60) air(this.programs.haze, 1);
+    if ((clouds || s.cover > 0) && s.cloudTop < s.alt - 60) air(this.programs.haze, 1);
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -392,6 +414,17 @@ export function grid(at: readonly [number, number], world: number, size: number)
 export function layerHeight(top: number, alt: number): number {
   if (Math.abs(top - alt) > 1200) return top;
   return alt > 6000 ? alt - 1200 : alt + 1200;
+}
+
+/**
+ * How strongly mist dims, per metre at the ground, and how deep it is. By definition, at the
+ * reported distance about a twentieth of the light is left. Fog is shallow, haze is deep.
+ */
+export function mistOf(sight: number | null): { thick: number; deep: number } {
+  // "10 km or more" can be anything, so then nothing is added to the usual haze.
+  if (sight === null || sight >= 10_000) return { thick: 0, deep: 500 };
+  const s = Math.max(50, sight);
+  return { thick: 3 / s, deep: s < 1000 ? 180 : s < 3000 ? 450 : 800 };
 }
 
 /** Longitude and latitude in web map coordinates from 0 to 1. */

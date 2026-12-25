@@ -1,6 +1,7 @@
 /** Receives the live stream and keeps every aircraft up to date. */
 
 import type { Search } from "./ask";
+import { cleanRow, readMessage } from "./clean";
 import type { RoutesBody } from "./routes";
 import { seaLevel } from "./sea";
 import type { Stop } from "./trip";
@@ -104,7 +105,11 @@ export class Feed implements Source {
   private open(): void {
     this.stream?.close();
     this.stream = new EventSource(`${this.base}/api/stream`);
-    this.stream.onmessage = (e) => this.receive(JSON.parse(e.data));
+    this.stream.onmessage = (e) => {
+      const message = readMessage(e.data);
+      if (message) this.receive(message as unknown as Message);
+      else console.warn("A message from the server could not be read, so it was skipped.");
+    };
   }
 
   receive(m: Message): void {
@@ -114,17 +119,18 @@ export class Feed implements Source {
     this.clockGap =
       this.clockGap === null || m.type === "snapshot" ? gap : Math.max(this.clockGap, gap);
     this.meta = m.meta;
-    if (m.accuracy) {
+    if (m.accuracy?.rings) {
       this.rings = m.accuracy.rings;
       this.check = m.accuracy.check;
     }
 
     const now = this.now();
+    const rows = (Array.isArray(m.aircraft) ? m.aircraft : []).map(cleanRow).filter((row) => row !== null);
     if (m.type === "snapshot") {
-      const keep = new Set(m.aircraft?.map((a) => a.hex));
+      const keep = new Set(rows.map((a) => a.hex));
       for (const hex of this.aircraft.keys()) if (!keep.has(hex)) this.aircraft.delete(hex);
     }
-    for (const row of m.aircraft ?? []) {
+    for (const row of rows) {
       const { trail, ...report } = row;
       if (report.alt_src === "geo") {
         // From GPS height to height above the sea, which is what the land on the map uses.
@@ -143,7 +149,7 @@ export class Feed implements Source {
         );
       }
     }
-    for (const hex of m.gone ?? []) this.aircraft.delete(hex);
+    for (const hex of Array.isArray(m.gone) ? m.gone : []) this.aircraft.delete(hex);
     this.onChange();
   }
 

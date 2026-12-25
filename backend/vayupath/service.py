@@ -12,6 +12,7 @@ from vayupath.accuracy import Accuracy, situation
 from vayupath.clock import ClockFixer
 from vayupath.config import Settings
 from vayupath.coverage import Coverage
+from vayupath.delays import Delays
 from vayupath.flights import Flights
 from vayupath.forecast import Forecaster
 from vayupath.model import Model
@@ -97,6 +98,7 @@ class Service:
         self.tracker = Tracker(settings.expire_s, settings.trail_points)
         self.accuracy = Accuracy()
         self.coverage = Coverage()
+        self.delays = Delays()
         self.clock_fixer = ClockFixer()
         self.forecaster = None
         if self.main.mode != "simulated":
@@ -133,6 +135,7 @@ class Service:
                 paths = self.forecaster.paths(fixes)
             for fix in fixes:
                 self.accuracy.add(fix, paths.get(fix.hex))
+                self.delays.add(fix)
             if self.clock() - batch.t < self.settings.expire_s:
                 for fix in self.tracker.ingest(batch):
                     self.tracker.tracks[fix.hex].path = paths.get(fix.hex)
@@ -164,7 +167,9 @@ class Service:
         if self.current.mode != "recording":
             for fix in fresh:
                 self.accuracy.add(fix, paths.get(fix.hex))
+                self.delays.add(fix)
             self.accuracy.prune()
+            self.delays.prune(self.clock())
         gone = self.tracker.expire(self.clock())
         fresh = [f for f in fresh if f.hex in self.tracker.tracks]
         self.last_ok = self.clock()

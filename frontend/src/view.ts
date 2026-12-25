@@ -20,7 +20,8 @@ import { planeMesh } from "./plane";
 import { Pace } from "./pace";
 import { arrowTo, moonAt, skyColours, STARS } from "./heavens";
 import { type Colour, glideColours, glideLamps, type Light, runwayLights, taxiLights } from "./lights";
-import { CityLights, layerHeight, mercator, type Outside, OutsideLayer, worldAt } from "./outside";
+import { type AirportReport, layer, Reports } from "./reports";
+import { CityLights, layerHeight, mercator, mistOf, type Outside, OutsideLayer, worldAt } from "./outside";
 import { type End, ends, type Line, paint } from "./runways";
 import { about as aboutTower, EYES, MODEL_M, tallOf, type Tower, TOWERS } from "./towers";
 import { stretchFor } from "./view-math";
@@ -304,6 +305,9 @@ export class MapView {
     });
     this.handle();
     // After the graphics card resets, as when a laptop changes GPU, start clean.
+    this.map.getCanvas().addEventListener("webglcontextlost", () => {
+      this.ready = false;
+    });
     this.map.getCanvas().addEventListener("webglcontextrestored", () => location.reload());
     requestAnimationFrame(this.frame);
   }
@@ -1297,10 +1301,15 @@ export class MapView {
     // From far away hundreds of lamps share a few dots of the screen, and would add up to a white bar.
     const eye = me ? Math.hypot(off(first ?? this.ends[0]) * 111_320, me.at[2]) : 2500;
     const k = Math.round(12 * Math.min(1, Math.max(0.17, 1300 / eye))) / 12;
+    // In mist each lamp is dimmed by its own distance. Worked out again every 100 metres.
+    const thick = mistOf(this.sight).thick;
+    const eyeAt = me?.at ?? [lon, lat, 0];
+    const through = (d: Light) => (thick ? Math.exp(-0.5 * thick * Math.hypot((d.at[0] - eyeAt[0]) * 111_320 * Math.cos(lat * RAD), (d.at[1] - eyeAt[1]) * 111_320)) : 1);
+    const mistKey = thick ? `${thick.toFixed(5)},${Math.round((eyeAt[0] * 111_320) / 100)},${Math.round((eyeAt[1] * 111_320) / 100)}` : "";
     const dots = (id: string, data: Light[], metres: number, least: number, most: number, alpha: number) => new ScatterplotLayer<Light>({
       id, beforeId: "towns", data, getPosition: (d: Light) => [d.at[0], d.at[1], this.lampsUp], billboard: true, stroked: false,
       getRadius: (d: Light) => (d.strong ? metres * 1.5 : metres), radiusUnits: "meters", radiusMinPixels: least, radiusMaxPixels: most,
-      getFillColor: (d: Light) => [...rgb[d.colour], alpha] as Color, updateTriggers: { getPosition: this.lampsUp, getFillColor: alpha },
+      getFillColor: (d: Light) => [...rgb[d.colour], alpha * through(d)] as Color, updateTriggers: { getPosition: this.lampsUp, getFillColor: `${alpha},${mistKey}` },
       // Half of each dot would be under the ground, so the ground must not hide it.
       parameters: { depthWriteEnabled: false, depthCompare: "always", ...(night ? { blendColorOperation: "add", blendColorSrcFactor: "src-alpha", blendColorDstFactor: "one" } : {}) } as never,
     } as never);
@@ -1620,6 +1629,14 @@ export class MapView {
     else this.map.once("style.load", () => setTimeout(go));
   }
 
+  readonly reports = new Reports();
+  /** The airport whose report the view from here uses. */
+  below: { report: AirportReport; km: number } | null = null;
+  /** Show the haze and cloud that airport reports. */
+  realHaze = true;
+  private belowAt = -1e9;
+  private sight: number | null = null;
+
   /** What there is to see from here. Null on the open map, which has its own plain sky. */
   private around(): Outside | null {
     if (!this.riding || !this.heaven) return null;
@@ -1629,6 +1646,19 @@ export class MapView {
     if (this.night > 0.3) this.city.near(at.lng, at.lat);
     const flat = this.flat ?? 0;
     const east = worldAt(at.lat) / 360;
+    const alt = t.getCameraAltitude() + flat;
+    const land = this.groundUnder({ lat: at.lat, lon: at.lng }) + flat;
+    const now = this.feed.now();
+    if (Math.abs(now - this.belowAt) > 2) {
+      this.belowAt = now;
+      // High up, or far from an airport, its report says nothing about the view.
+      this.below = this.feed.rate === 1 && alt - land < 5000 ? this.reports.near(at.lat, at.lng, now, 55) : null;
+    }
+    const sky = this.realHaze && this.below && layer(this.below.report);
+    // Further from the airport its mist slowly turns into the usual haze.
+    const seen = this.realHaze ? (this.below?.report.visibility ?? null) : null;
+    const sight = seen === null || seen >= 10_000 ? null : seen + (10_000 - seen) * Math.min(1, Math.max(0, (this.below!.km - 25) / 30));
+    this.sight = sight;
     let spare: [number, number, number] = [0, 0, 0];
     let near = 40_000;
     for (const a of AIRPORTS) {
@@ -1637,8 +1667,8 @@ export class MapView {
       if (far < near) [near, spare] = [far, [e, n, 2300]];
     }
     return {
-      ...this.heaven, cloudTop: layerHeight(this.heaven.cloudTop, t.getCameraAltitude() + flat), at: mercator(at.lng, at.lat), world: worldAt(at.lat), alt: t.getCameraAltitude() + flat,
-      land: this.groundUnder({ lat: at.lat, lon: at.lng }) + flat, look,
+      ...this.heaven, cover: sky ? sky.cover : 0, sight,
+      cloudTop: sky ? land + sky.metres : layerHeight(this.heaven.cloudTop, alt), at: mercator(at.lng, at.lat), world: worldAt(at.lat), alt, land, look,
       fov: this.map.getVerticalFieldOfView(), aspect: t.width / t.height, shift: [(t.centerOffset.x * 2) / t.width, (-t.centerOffset.y * 2) / t.height],
       sun: this.sunAt, night: this.night, lights: this.city.sheet, clouds: this.weather.sheet, spare, dots: this.map.getPixelRatio(),
     };
