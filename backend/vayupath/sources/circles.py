@@ -67,6 +67,7 @@ def parse_aircraft(raw: dict[str, Any], now_s: float) -> Fix | None:
     rate = within(raw.get("geom_rate"), *RATES)
     if rate is None:
         rate = within(raw.get("baro_rate"), *RATES)
+    set_alt = within(raw.get("nav_altitude_mcp"), 0, 60_000)
     nic, nac_p = within(raw.get("nic"), 0, 15), within(raw.get("nac_p"), 0, 15)
 
     try:
@@ -87,6 +88,9 @@ def parse_aircraft(raw: dict[str, Any], now_s: float) -> Fix | None:
             vrate=None if rate is None or ground else rate * FT / 60,
             turn=within(raw.get("track_rate"), -30, 30),
             roll=within(raw.get("roll"), -80, 80),
+            # Some aircraft send 0 when nothing is set.
+            set_alt=set_alt * FT if set_alt else None,
+            set_heading=within(raw.get("nav_heading"), 0, 360),
             squawk=squawk(raw.get("squawk")),
             nic=None if nic is None else int(nic),
             nac_p=None if nac_p is None else int(nac_p),

@@ -12,7 +12,7 @@ from vayupath.app import create_app
 from vayupath.config import Settings
 from vayupath.metar import AGAIN_S, OLDEST_S, RETRY_S, AirportWeather, read_report, visibility
 
-ROWS = json.loads((Path(__file__).parent / "fixtures" / "metar_india.json").read_text())
+ROWS = json.loads((Path(__file__).parents[2] / "shared" / "metar_india.json").read_text())
 NOW = 1_798_215_000.0
 
 

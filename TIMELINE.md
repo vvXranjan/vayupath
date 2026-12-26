@@ -96,6 +96,8 @@ What we did and when. Times are IST. Newest day last.
 | 23:00 | All tests pass | 538: 266 server, 188 page, 84 browser |
 | 26 Dec, 01:00 | Lights on the aircraft: red left, green right, white tail, red beacons, white flashes, landing lights when low | Usual practice. Aircraft do not report which lights are on |
 | 26 Dec, 01:00 | Two browser tests waited too little on a slow test computer | Corrected and repeated 7 times each |
+| 26 Dec, 09:10 | GitHub checks failed: server, container and browser | Server: `circles.py` was missing from the updates, so the autopilot window had no values on the Mac either. Container: a page test read a file from the server's folder. Browser: a test waited too little |
+| 26 Dec, 09:10 | Fixed. Updates now carry every file by git's own list | A clean copy of the GitHub code with the update: 266 server, 195 page, 85 browser, all pass. The container was imitated, not built with Docker |
 
 ## Next
 

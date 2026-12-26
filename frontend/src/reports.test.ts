@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import rows from "../../backend/tests/fixtures/metar_india.json";
+import rows from "../../shared/metar_india.json";
 import { type AirportReport, delayWords, inWords, layer, Reports, sight, weatherWords } from "./reports";
 
 const base: AirportReport = {
