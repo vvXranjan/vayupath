@@ -94,6 +94,8 @@ What we did and when. Times are IST. Newest day last.
 | 23:00 | Tried to break the site | 1,040 random actions, broken messages, 0 and 1,000 aircraft, graphics reset, wrong clocks, 7 minutes with 4 server kills |
 | 23:00 | Fixed: broken server message, graphics reset, damaged or stuck picture file | Each now has a test, except the stuck file on iCloud itself |
 | 23:00 | All tests pass | 538: 266 server, 188 page, 84 browser |
+| 26 Dec, 01:00 | Lights on the aircraft: red left, green right, white tail, red beacons, white flashes, landing lights when low | Usual practice. Aircraft do not report which lights are on |
+| 26 Dec, 01:00 | Two browser tests waited too little on a slow test computer | Corrected and repeated 7 times each |
 
 ## Next
 

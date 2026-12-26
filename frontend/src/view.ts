@@ -5,7 +5,7 @@ import { IconLayer, LineLayer, PathLayer, ScatterplotLayer } from "@deck.gl/laye
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { SimpleMeshLayer } from "@deck.gl/mesh-layers";
 import maplibregl from "maplibre-gl";
-import { type Axes, arrow, axes, lean, pose, scale, size, toWorld, turn, unit, type Vec } from "./attitude";
+import { add, type Axes, arrow, axes, lean, pose, scale, size, toBody, toWorld, turn, unit, type Vec } from "./attitude";
 import { AIRPORTS } from "./airports";
 import { NASA, NASA_DIRECT, PICTURES, pictureLayer, pictures, style, TERRAIN } from "./basemap";
 import { type Dials, REACH } from "./dials";
@@ -17,6 +17,7 @@ import { errorRadius, freshness, type Mover, turnBetween } from "./motion";
 import { drawSheet, type Sheet, tintOf } from "./icons";
 import { night as shadow } from "./night";
 import { planeMesh } from "./plane";
+import { glowPicture, offsetOf, planeLights } from "./planelights";
 import { Pace } from "./pace";
 import { arrowTo, moonAt, skyColours, STARS } from "./heavens";
 import { type Colour, glideColours, glideLamps, type Light, runwayLights, taxiLights } from "./lights";
@@ -1248,7 +1249,7 @@ export class MapView {
       ...this.modelLayers([...near], grow),
       ...this.towerLayers(),
       ...this.lampLayers(me),
-      ...this.planeLamps(shown),
+      ...this.planeLamps(shown, near, grow),
     ];
   }
 
@@ -1332,24 +1333,55 @@ export class MapView {
     return out;
   }
 
-  /** Other aircraft after dark, seen from a seat or a tower: a red wing tip, a green one and a white tail. */
-  private planeLamps(shown: Shown[]): Layer[] {
-    if (!this.riding || !isDark(this.night)) return [];
-    const eye = this.map.getCenter();
-    const data = shown.filter((d) => !d.picked && Math.hypot(d.at[0] - eye.lng, d.at[1] - eye.lat) < 0.5).flatMap((d) => {
-      const [ahead, side] = [arrow(d.heading, 0), arrow(d.heading + 90, 0)];
+  /** Lights on the aircraft themselves: ours and those near it on a ride, or the detailed ones on the map. */
+  private planeLamps(shown: Shown[], near: Set<Shown>, grow: (d: Shown) => number): Layer[] {
+    const dark = isDark(this.night);
+    if (!this.riding && (!near.size || !dark)) return [];
+    const t = this.map.transform;
+    const eye = t.getCameraLngLat();
+    const eyeUp = t.getCameraAltitude();
+    const ms = performance.now();
+    const tall = this.map.getContainer().clientHeight;
+    const perPixel = (2 * Math.tan((this.map.getVerticalFieldOfView() * RAD) / 2)) / tall;
+    const thick = mistOf(this.sight).thick;
+    interface Glow { at: [number, number, number]; colour: Color; px: number }
+    const glows: Glow[] = [];
+    for (const d of shown) {
+      if (this.riding ? d.picked && this.seated && !this.trip : !near.has(d)) continue;
+      if (Math.hypot(d.at[0] - eye.lng, d.at[1] - eye.lat) > 0.5) continue;
       const east = 111_320 * Math.cos(d.at[1] * RAD);
-      const at = (a: number, s: number): [number, number, number] => [d.at[0] + (ahead[0] * a + side[0] * s) / east, d.at[1] + (ahead[1] * a + side[1] * s) / 111_320, d.at[2] + 1];
-      const half = d.length / 2;
-      const lamp = (where: [number, number, number], colour: Color) => ({ at: where, colour });
-      return [lamp(at(0, -half), [255, 60, 48, 255]), lamp(at(0, half), [70, 255, 130, 255]), lamp(at(-half, 0), [255, 250, 240, 255])];
-    });
-    type Lamp = (typeof data)[number];
-    return [new ScatterplotLayer<Lamp>({
-      id: "plane-lamps", beforeId: "towns", data, billboard: true, stroked: false, getPosition: (d: Lamp) => d.at,
-      getFillColor: (d: Lamp) => d.colour, getRadius: 0.5, radiusUnits: "meters", radiusMinPixels: 1.5, radiusMaxPixels: 4,
+      const to: Vec = [(eye.lng - d.at[0]) * east, (eye.lat - d.at[1]) * 111_320, eyeUp - d.at[2]];
+      const far = Math.max(1, size(to));
+      const body = axes(d.heading, d.climb, d.bank);
+      const r = d.mover.report;
+      const k = grow(d) / KINDS[d.kind].length;
+      const ratio = KINDS[d.kind].length / KINDS.narrow.length;
+      const above = this.heightAbove(d.mover);
+      const clear = d.alpha * Math.exp(-0.5 * thick * far);
+      const lights = planeLights(d.kind, { ground: r.ground, speed: r.speed, above }, toBody(body, unit(to)), ms + (d.picked ? 0 : offsetOf(r.hex)), d.picked, this.calm);
+      for (const l of lights) {
+        // By day the small lamps of others are too weak to see.
+        if (!dark && !d.picked && l.name !== "landing" && l.name !== "strobe") continue;
+        // A little towards the eye, so that the wing does not cut the glow in half.
+        const v = add(toWorld(body, scale(l.place, k)), scale(unit(to), Math.min(far * 0.3, 0.9 * k * ratio)));
+        const wide = (l.wide * Math.max(0.5, Math.sqrt(ratio)) * k * (dark ? 1 : 0.6)) / (far * perPixel);
+        const px = Math.min(tall * 0.16, Math.max(l.name === "landing" ? 14 : l.name === "strobe" ? 13 : 9, wide));
+        glows.push({
+          at: [d.at[0] + v[0] / east, d.at[1] + v[1] / 111_320, d.at[2] + v[2]],
+          colour: [...l.colour, 255 * l.bright * clear * (dark ? 1 : 0.85)] as Color, px,
+        });
+      }
+    }
+    this.glow ??= glowPicture();
+    return [new IconLayer<Glow>({
+      id: "plane-lamps", beforeId: "towns", data: glows, billboard: true, alphaCutoff: 0.002,
+      iconAtlas: this.glow as never, iconMapping: { glow: { x: 0, y: 0, width: 64, height: 64, mask: true } }, getIcon: () => "glow",
+      getPosition: (d: Glow) => d.at, getColor: (d: Glow) => d.colour, getSize: (d: Glow) => d.px, sizeUnits: "pixels",
+      // Mixed, not added: added to the pink of a wing tip, green would turn white.
+      parameters: { depthWriteEnabled: false } as never,
     } as never)];
   }
+  private glow: HTMLCanvasElement | null = null;
 
   private icons(): Sheet {
     const key = String(isDark(this.photo && this.photo !== "low" ? 1 : this.night));

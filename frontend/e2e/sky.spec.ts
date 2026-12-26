@@ -103,3 +103,19 @@ test("aircraft near me, with and without leave to know the place", async ({ page
   await expect.poll(() => state(page, "!!view.picked")).toBe(true);
   expect(problems).toEqual([]);
 });
+
+test("the followed aircraft carries its lights, by night and by day, and none hang in the air after", async ({ page }) => {
+  // Without a graphics card, one redraw can take many seconds.
+  test.setTimeout(200_000);
+  const problems = await open(page);
+  // What the page asks to be drawn. How soon it is drawn depends on the test computer.
+  const glows = () => state(page, '(view.draw(performance.now()), view.overlay._props.layers.flat().find((l) => l.id === "plane-lamps")?.props.data.map((g) => g.colour.slice(0, 3).join()) ?? [])') as Promise<string[]>;
+  for (const light of ["night", "day"]) {
+    await state(page, `view.setLight("${light}")`);
+    await sit(page, "follow");
+    await expect.poll(async () => { const all = await glows(); return all.includes("255,45,35") && all.includes("40,255,120"); }, { timeout: 50_000 }).toBe(true);
+  }
+  await state(page, "panel.select(null)");
+  expect(await glows()).toEqual([]);
+  expect(problems).toEqual([]);
+});

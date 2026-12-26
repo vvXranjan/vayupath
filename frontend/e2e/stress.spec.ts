@@ -90,13 +90,16 @@ test("broken messages from the server do no harm", async ({ page }) => {
 });
 
 test("the aircraft vanishes while we ride in it, in every view", async ({ page }) => {
+  // Without a graphics card, one redraw can take many seconds.
+  test.setTimeout(180_000);
   const problems = await open(page);
+  // The simulator would send the same aircraft again, so the stream is closed.
+  await state(page, "(() => { feed.stream.close(); feed.open = () => {}; })()");
   for (const v of ["follow", "window", "cockpit"]) {
     await state(page, `(() => { const m = [...feed.aircraft.values()].sort((a, b) => b.report.t - a.report.t).find((m) => !m.report.ground); panel.select(m.report.hex); view.setView("${v}"); })()`);
     await page.waitForTimeout(1800);
     await state(page, 'feed.receive({ type: "update", now: feed.now(), meta: feed.meta, gone: [view.picked] })');
-    await page.waitForTimeout(900);
-    expect(await state(page, "view.riding")).toBe(false);
+    await expect.poll(() => state(page, "view.riding"), { timeout: 40_000 }).toBe(false);
   }
   await alive(page);
   expect(problems).toEqual([]);
