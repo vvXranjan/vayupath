@@ -3,7 +3,8 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+import zlib
+from collections.abc import AsyncGenerator, AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -75,6 +76,15 @@ class SafeHeaders:
         await self.app(scope, receive, add)
 
 
+async def squeezed(events: AsyncGenerator[str]) -> AsyncIterator[bytes]:
+    """The live stream as gzip. Each event is flushed, so none waits for the next one."""
+    packer = zlib.compressobj(wbits=31)
+    async with contextlib.aclosing(events):
+        async for event in events:
+            yield packer.compress(event.encode()) + packer.flush(zlib.Z_SYNC_FLUSH)
+    yield packer.flush()
+
+
 def create_app(
     settings: Settings | None = None,
     service: Service | None = None,
@@ -128,7 +138,7 @@ def create_app(
     )
     one_at_a_time = asyncio.Lock()
     routes = Routes(settings.log_dir)
-    # Leaves the live stream alone: Starlette does not compress text/event-stream.
+    # Leaves the live stream alone, which is compressed on its own above.
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.add_middleware(SafeHeaders)
     origins = [o.strip() for o in settings.cors_origins.split(",") if o.strip()]
@@ -145,11 +155,16 @@ def create_app(
         svc: Service = request.app.state.service
         if svc.full:
             raise HTTPException(503, "Too many viewers right now. Try again in a minute.")
-        return StreamingResponse(
-            svc.stream(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-        )
+        headers = {
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+            "Vary": "Accept-Encoding",
+        }
+        events = svc.stream()
+        # Free hosts allow little traffic, and this is most of ours.
+        if "gzip" in request.headers.get("accept-encoding", ""):
+            events, headers["Content-Encoding"] = squeezed(events), "gzip"
+        return StreamingResponse(events, media_type="text/event-stream", headers=headers)
 
     @app.get("/api/config")
     async def page_config() -> dict:

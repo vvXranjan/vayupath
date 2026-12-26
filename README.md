@@ -184,6 +184,8 @@ Browsers can see the ArcGIS key, so limit it to your own web address when you ma
 
 ## Hosting
 
+Free, on Render, with `render.yaml`. The steps and the limits are in [docs/DEPLOY.md](docs/DEPLOY.md).
+
 `Dockerfile` builds one small server that also serves the page. It used about 70 MB of memory with 150 simulated aircraft. Run exactly one copy, because each copy polls the data source.
 
 GitHub runs the tests on each push. After the first deploy, set the repository variable `SITE_URL` and GitHub will email you if the site stops working.

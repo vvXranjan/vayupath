@@ -1,16 +1,19 @@
 import asyncio
 import json
 import time
+import zlib
 
 import httpx
 import pytest
 
-from vayupath.app import create_app
+from vayupath import service
+from vayupath.app import create_app, squeezed
 from vayupath.config import Settings
 from vayupath.models import Batch
 from vayupath.recorder import Recorder
 from vayupath.service import QUEUE_SIZE, Service
 from vayupath.sources.base import SourceError
+from vayupath.sources.recording import Recording
 
 from .test_logic import fix
 
@@ -199,3 +202,44 @@ async def test_http_endpoints(tmp_path):
 
 def test_secret_is_hidden_when_settings_are_printed(tmp_path):
     assert "hunter2" not in repr(settings(tmp_path, opensky_client_secret="hunter2"))
+
+
+async def test_server_stays_awake_while_the_recording_loads(tmp_path, monkeypatch):
+    class Slow(Recording):
+        def __init__(self, *args):
+            time.sleep(0.4)  # As on a small free server
+            super().__init__(*args)
+
+    monkeypatch.setattr(service, "Recording", Slow)
+    monkeypatch.setattr(service, "HEARTBEAT_S", 0.05)
+    cfg = settings(tmp_path, always_poll=True)
+    rec = Recorder(tmp_path / "rec")
+    for i in range(3):
+        rec.write(Batch(t=1_790_000_000.0 + i, fixes=[fix(1_790_000_000.0 + i)]))
+    next((tmp_path / "rec").glob("*/*.gz")).rename(cfg.demo_file)
+    svc = Service(cfg, Fake([SourceError("used up", 5000, used_up=True)]))
+    viewer = svc.stream()
+    await anext(viewer)
+    task = asyncio.create_task(svc.run())
+    longest, last = 0.0, time.monotonic()
+    async with asyncio.timeout(3):
+        while svc.current is svc.main:
+            await asyncio.sleep(0.01)
+            longest, last = max(longest, time.monotonic() - last), time.monotonic()
+    assert longest < 0.2  # The server was never blocked for the whole load
+    assert [body(await anext(viewer))["type"] for _ in range(3)] == ["status"] * 3
+    await viewer.aclose()
+    task.cancel()
+
+
+async def test_compressed_stream_holds_nothing_back(tmp_path):
+    svc = Service(settings(tmp_path), Fake())
+    stream, unpack = squeezed(svc.stream()), zlib.decompressobj(wbits=31)
+    # Each event can be read in full as soon as it is sent.
+    assert body(unpack.decompress(await anext(stream)).decode())["type"] == "snapshot"
+    now = time.time()
+    svc.handle(Batch(t=now, fixes=[fix(now)]))
+    assert body(unpack.decompress(await anext(stream)).decode())["type"] == "update"
+    assert svc.viewers == 1
+    await stream.aclose()
+    assert svc.viewers == 0

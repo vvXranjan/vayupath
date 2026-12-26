@@ -5,7 +5,7 @@ import contextlib
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from math import atan, degrees, radians
 
 from vayupath.accuracy import Accuracy, situation
@@ -247,19 +247,26 @@ class Service:
             except SourceError as e:
                 wait = self.fail(e)
                 self._send(self._message("status"))
-                if self._start_demo(at_once=e.used_up):
+                if await self._start_demo(at_once=e.used_up):
                     next_live_try = self.clock() + max(self.settings.live_retry_s, wait)
                     wait = 0
             await self._sleep(wait)
 
-    def _start_demo(self, at_once: bool = False) -> bool:
+    async def _start_demo(self, at_once: bool = False) -> bool:
         since = self.failing_since
         if self.current is not self.main or self.main.mode != "live" or since is None:
             return False
         if not at_once and self.clock() - since < self.settings.demo_after_s:
             return False
+        # Measuring the recording takes seconds, on a small free server up to a minute. In a
+        # thread, so that viewers and the health check are still answered.
+        load = asyncio.create_task(
+            asyncio.to_thread(Recording, self.settings.demo_file, self.forecaster)
+        )
+        while not (await asyncio.wait({load}, timeout=HEARTBEAT_S))[0]:
+            self._send(self._message("status"))
         try:
-            self.current = Recording(self.settings.demo_file, self.forecaster)
+            self.current = load.result()
         except SourceError:
             return False
         log.warning("live feed is down, playing the recording")
@@ -337,7 +344,7 @@ class Service:
                 q.get_nowait()
             q.put_nowait(None)
 
-    async def stream(self) -> AsyncIterator[str]:
+    async def stream(self) -> AsyncGenerator[str]:
         """Server-sent events for one viewer."""
         if self.full:
             # Several people arrived at once and took the last places. Ask to try again later.
