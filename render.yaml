@@ -1,0 +1,19 @@
+# Free hosting on https://render.com. Steps: docs/DEPLOY.md
+services:
+  - type: web
+    name: vayupath
+    runtime: docker
+    # Without this line Render picks a paid size.
+    plan: free
+    # The closest one to India. It cannot be changed later.
+    region: singapore
+    healthCheckPath: /api/health
+    # Only after the GitHub checks have passed.
+    autoDeployTrigger: checksPass
+    envVars:
+      # adsb.fi is for personal use only, so a public site must use adsb.lol.
+      - key: VAYU_SOURCE
+        value: adsblol
+      # The free disk is wiped on each sleep. Keeping NASA's pictures would fetch 50 MB every time.
+      - key: VAYU_PICTURES
+        value: "false"

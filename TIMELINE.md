@@ -98,6 +98,8 @@ What we did and when. Times are IST. Newest day last.
 | 26 Dec, 01:00 | Two browser tests waited too little on a slow test computer | Corrected and repeated 7 times each |
 | 26 Dec, 09:10 | GitHub checks failed: server, container and browser | Server: `circles.py` was missing from the updates, so the autopilot window had no values on the Mac either. Container: a page test read a file from the server's folder. Browser: a test waited too little |
 | 26 Dec, 09:10 | Fixed. Updates now carry every file by git's own list | A clean copy of the GitHub code with the update: 266 server, 195 page, 85 browser, all pass. The container was imitated, not built with Docker |
+| 26 Dec, 21:55 | Fixed for free hosting: the server stood still while the recording loaded, and the live stream was not compressed | The stream is 5 times smaller: 35 KB instead of 180 KB in 25 s with 300 simulated aircraft |
+| 26 Dec, 21:55 | Chose Render as the free host and wrote the steps | Not deployed yet. Whether adsb.lol answers it can only be seen there |
 
 ## Next
 
@@ -111,7 +113,8 @@ What we did and when. Times are IST. Newest day last.
 - [ ] Phase 0: collect 3 or more days of data, then run the report
 - [ ] Send the permission emails
 - [x] Save a real recording for demo mode
-- [ ] Phase 3: choose a free host, test that adsb.lol answers it, deploy (ask first)
+- [x] Choose a free host: Render
+- [ ] Phase 3: deploy with docs/DEPLOY.md, then check that adsb.lol answers there
 - [x] The correction model, compared with the baseline
 - [x] Replay, airport view and unusual-flight rules
 - [x] Hosting files and automatic tests
@@ -123,11 +126,11 @@ What we did and when. Times are IST. Newest day last.
 - [x] See the satellite ground on the Mac, after a restart
 - [x] Push the new views
 - [x] Push the cabin, airports, ground, features, towers, night and sky update
-- [ ] Push airport weather, waiting, alerts, sky view and the fixes
+- [x] Push airport weather, waiting, alerts, sky view and the fixes
 - [ ] Make a free ArcGIS key and check the sharp pictures
 - [x] See the weather on the Mac
 - [x] See real routes on the Mac
 - [ ] Restart for airport weather and waiting times
-- [ ] Move the project out of the Desktop folder, because iCloud takes files away
+- [x] Move the project out of the Desktop folder, because iCloud takes files away
 - [ ] Try Point at the sky on a real phone, once online
 - [ ] Make a free language model key and run `./run.sh ask-check`
