@@ -128,7 +128,7 @@ export class SkyView {
     this.canvas.addEventListener("pointercancel", () => (from = null));
   }
 
-  /** Must be called from a click: iPhones ask for leave to use the sensors only then. */
+  /** Must be called from a click: iPhones and newer Chrome ask for leave to use the sensors only then. */
   async start(): Promise<void> {
     if (this.open) return;
     this.open = true;
@@ -141,14 +141,19 @@ export class SkyView {
     this.loop();
     const ask = (window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined)?.requestPermission;
     try {
-      if (ask && (await ask()) !== "granted") return;
+      if (ask && (await ask()) !== "granted") return this.refused();
     } catch {
-      return;
+      return this.refused();
     }
     // Closed again while the question was on the screen
     if (!this.open) return;
     addEventListener("deviceorientationabsolute", this.moved as EventListener);
     addEventListener("deviceorientation", this.moved as EventListener);
+  }
+
+  /** No leave to use the sensors. Newer desktop browsers answer this by themselves. */
+  private refused(): void {
+    if (this.open) this.say("The motion sensors are not allowed here. Drag to look around, or use the arrow keys.");
   }
 
   stop(): void {

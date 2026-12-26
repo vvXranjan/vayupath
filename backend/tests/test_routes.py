@@ -119,6 +119,9 @@ async def test_headers_and_missing_files(tmp_path):
             assert page.headers["x-content-type-options"] == "nosniff"
             assert page.headers["cache-control"] == "no-cache"
             assert "immutable" in (await c.get("/assets/a-1.js")).headers["cache-control"]
+            # A missing file may be there after the next deploy, so its absence is not kept.
+            gone = await c.get("/assets/gone.js")
+            assert gone.status_code == 404 and gone.headers["cache-control"] == "no-cache"
             assert (await c.get("/api/routes/sample")).status_code == 404
             assert (await c.get("/api/routes")).json()["paths"] == []
             assert (await c.get("/api/history/0")).status_code == 404

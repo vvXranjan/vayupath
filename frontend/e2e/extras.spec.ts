@@ -75,7 +75,8 @@ test("alerts for a saved flight, also when the browser refuses them", async ({ p
   await row.click();
   await expect(row).toContainText("On");
   await expect(page.locator("#said")).toContainText("Alerts are on");
-  // Skip the settling time, then let the flight appear.
+  // Wait for the first look, which starts the settling time. Then skip that time and let the flight appear.
+  await expect.poll(() => state(page, "panel.watch.since !== null")).toBe(true);
   await state(page, "(() => { panel.watch.since -= 200; })()");
   await state(page, `feed.receive({ type: "update", now: feed.now(), meta: feed.meta, aircraft: [{ hex: "abcdef", callsign: "IGO77", t: feed.now(), seen: feed.now(),
     lat: 24, lon: 75, alt: 11000, alt_src: "baro", speed: 230, track: 205, vrate: 0, type: "A20N", ground: false, situation: "cruise" }] })`);
@@ -85,7 +86,23 @@ test("alerts for a saved flight, also when the browser refuses them", async ({ p
   expect(problems).toEqual([]);
 });
 
+/** Newer Chromium asks for leave to use the motion sensors, and refuses by itself without a screen. */
+const sensors = (page: Page, answer: string) => page.addInitScript(`DeviceOrientationEvent.requestPermission = async () => "${answer}";`);
+
+test("point at the sky says so when the motion sensors are refused", async ({ page }) => {
+  await sensors(page, "denied");
+  const problems = await open(page);
+  await page.locator("#near-me").click();
+  await page.locator("#list-sky").click();
+  await expect(page.locator("#sky-note")).toContainText("sensors are not allowed here. Drag to look around");
+  const yaw = await state(page, "panel.sky.hand.yaw");
+  await page.keyboard.press("ArrowRight");
+  expect(await state(page, "panel.sky.hand.yaw")).not.toBe(yaw);
+  expect(problems).toEqual([]);
+});
+
 test("point at the sky: drag, keys, a tap, no camera, and closing", async ({ page }) => {
+  await sensors(page, "granted");
   const problems = await open(page);
   await page.locator("#near-me").click();
   await page.locator("#list-sky").click();
