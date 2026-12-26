@@ -81,6 +81,7 @@ export class Feed implements Source {
   onChange: () => void = () => {};
   private clockGap: number | null = null;
   private heardAt = -Infinity;
+  private openedAt = -Infinity;
   private stream: EventSource | null = null;
 
   constructor(private readonly base = import.meta.env.VITE_API_BASE ?? "") {}
@@ -98,12 +99,15 @@ export class Feed implements Source {
     this.open();
     setInterval(() => {
       // EventSource gives up for good on an HTTP error, and can hang after a laptop sleeps.
-      if (!this.connected || this.stream?.readyState === EventSource.CLOSED) this.open();
+      // On a slow link the first message takes longer than this to arrive, so it gets time.
+      const waiting = performance.now() / 1000 - this.openedAt < SILENCE_S;
+      if ((!this.connected && !waiting) || this.stream?.readyState === EventSource.CLOSED) this.open();
     }, 8000);
   }
 
   private open(): void {
     this.stream?.close();
+    this.openedAt = performance.now() / 1000;
     this.stream = new EventSource(`${this.base}/api/stream`);
     this.stream.onmessage = (e) => {
       const message = readMessage(e.data);
